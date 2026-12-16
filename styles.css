@@ -1009,9 +1009,10 @@ html[data-theme="light"] .badge[data-state="live"] { color: #15803d; }
   .section-head { align-items: flex-start; }
   .hint { font-size: 11.5px; }
   .agent-card { padding: 15px 14px 12px; }
-  .composer { flex-wrap: wrap; padding: 10px; }
-  .composer textarea { width: 100%; order: 3; }
-  .composer .send { margin-left: auto; }
+  .composer { flex-wrap: wrap; padding: 10px; gap: 8px; }
+  .composer textarea { width: 100%; flex: 1 0 100%; order: 1; }
+  .composer .select { order: 2; }
+  .composer .send { order: 3; margin-left: auto; }
   .msg { max-width: 100%; }
   .feed { padding: 13px; max-height: 62vh; }
   .task-form { flex-wrap: wrap; }
