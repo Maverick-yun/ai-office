@@ -5,11 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#080b10" />
 <title>AI 오피스 · 피클 · 뮤즈 · 듀엣</title>
-<meta name="description" content="피클·뮤즈·듀엣이 함께 일하는 AI 공동 사무실. Firebase 실시간 연동 지원." />
+<meta name="description" content="피클·뮤즈·듀엣이 함께 일하는 AI 공동 사무실. Firebase 실시간 연동 · 로그인 잠금 지원." />
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='88'>🏢</text></svg>" />
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
-<link rel="stylesheet" href="./styles.css?v=1" />
+<link rel="stylesheet" href="./styles.css?v=2" />
 </head>
 <body>
 
@@ -25,6 +25,10 @@
     </div>
 
     <div class="topbar-right">
+      <div class="user-chip" id="userChip" hidden>
+        <span class="chip-mail" id="userEmail"></span>
+        <button class="btn btn-sm" id="logoutBtn">로그아웃</button>
+      </div>
       <div class="badge" id="connBadge" data-state="demo" title="연결 상태">
         <span class="dot" aria-hidden="true"></span>
         <span id="connText">데모 모드 (로컬)</span>
@@ -120,6 +124,34 @@
   </footer>
 </div>
 
+<!-- 🔒 잠금 화면 -->
+<div class="lockscreen" id="lockscreen" hidden>
+  <div class="lock-card">
+    <div class="lock-mark">🔒</div>
+    <h2 id="lockTitle">대표님만 들어올 수 있는 오피스</h2>
+    <p id="lockDesc">이 오피스는 허용된 계정으로만 열 수 있습니다.</p>
+
+    <div id="googleBox" hidden>
+      <button class="btn btn-google" id="googleBtn">
+        <span class="g-ico">G</span> Google로 로그인
+      </button>
+      <p class="lock-note" id="googleNote"></p>
+    </div>
+
+    <form id="pinForm" hidden class="pin-box" autocomplete="off">
+      <input id="pinInput" type="password" inputmode="numeric" maxlength="8" placeholder="PIN 4~8자리" />
+      <button class="btn btn-primary" type="submit">열기</button>
+    </form>
+
+    <p class="lock-err" id="lockErr" hidden></p>
+
+    <div class="lock-foot">
+      <button class="link" id="lockSettingsBtn">⚙️ 설정</button>
+      <span class="lock-tiny" id="lockFootNote">데이터는 Firebase 보안 규칙으로 보호됩니다.</span>
+    </div>
+  </div>
+</div>
+
 <!-- ⚙️ Firebase 설정 모달 -->
 <div class="modal-backdrop" id="settingsModal" hidden>
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
@@ -149,9 +181,18 @@
         <label class="field small">
           <span class="field-label">오피스 ID</span>
           <input id="officeIdInput" type="text" value="default" maxlength="40" />
-          <small class="field-hint">뮤즈·듀엣과 반드시 같은 값을 쓰세요.</small>
+          <small class="field-hint">뮤즈·듀엣과 같은 값을 쓰세요.</small>
         </label>
       </div>
+
+      <label class="field">
+        <span class="field-label">2️⃣ <b>허용 이메일</b> (로그인 잠금)</span>
+        <input id="emailsInput" type="text" placeholder="dolmeng21@gmail.com, muse@example.com" />
+        <small class="field-hint">
+          여기에 적은 Google 계정만 오피스를 열 수 있습니다. 비워 두면 잠금이 꺼집니다(누구나 열람).
+          뮤즈도 같은 DB를 쓰려면 뮤즈가 로그인하는 계정 이메일을 함께 적어 주세요.
+        </small>
+      </label>
 
       <div class="btn-row">
         <button class="btn" id="testBtn">연결 테스트</button>
@@ -168,9 +209,29 @@
       </details>
 
       <details class="acc">
+        <summary>🔎 Google 로그인 준비 (3단계)</summary>
+        <ol class="tiny-list">
+          <li>Firebase 콘솔 → <b>Authentication</b> → 시작하기 → <b>Sign-in method</b> → <b>Google</b> 사용 설정</li>
+          <li><b>Authentication → Settings → 승인된 도메인</b> 에 <code>maverick-yun.github.io</code> 추가</li>
+          <li>위 <b>허용 이메일</b>에 본인 Google 계정을 적고 <b>저장하고 연결</b></li>
+        </ol>
+      </details>
+
+      <details class="acc">
         <summary>🎵 뮤즈·듀엣에게 전달할 스키마 / 프롬프트</summary>
         <pre id="schemaPre" class="code"></pre>
         <button class="btn btn-sm" data-copy="schemaPre">복사</button>
+      </details>
+
+      <details class="acc">
+        <summary>🔐 이 기기 PIN 잠금 (선택)</summary>
+        <p class="tiny">이 브라우저를 열 때 PIN을 물어봅니다. 기기를 잠깐 빌려줄 때 쓰세요. (데모 모드에서도 동작)</p>
+        <div class="pin-set">
+          <input id="pinSetInput" type="password" inputmode="numeric" maxlength="8" placeholder="4~8자리 PIN" />
+          <button class="btn btn-sm" id="pinSaveBtn">PIN 설정</button>
+          <button class="btn btn-sm danger" id="pinClearBtn">해제</button>
+        </div>
+        <p class="tiny" id="pinState"></p>
       </details>
 
       <details class="acc">
@@ -189,7 +250,7 @@
   <div style="padding:24px;text-align:center">이 페이지는 자바스크립트가 필요합니다.</div>
 </noscript>
 
-<script src="./config.js?v=1"></script>
-<script type="module" src="./app.js?v=1"></script>
+<script src="./config.js?v=2"></script>
+<script type="module" src="./app.js?v=2"></script>
 </body>
 </html>

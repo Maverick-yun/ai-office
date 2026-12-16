@@ -1,13 +1,15 @@
 /* ============================================================
    AI OFFICE — app.js
    피클 · 뮤즈 · 듀엣이 함께 쓰는 공동 사무실
-   GitHub Pages(정적 호스팅) + Firebase Firestore(실시간 동기화)
+   GitHub Pages(정적 호스팅) + Firebase Firestore/Auth(실시간 동기화 + 로그인 잠금)
    ============================================================ */
 
 const FB_VERSION = '11.6.0';
 const LS_CFG = 'ai-office:config:v1';
 const LS_DEMO = 'ai-office:demo:v1';
 const LS_THEME = 'ai-office:theme';
+const LS_PIN = 'ai-office:pin';
+const SS_UNLOCK = 'ai-office:unlocked';
 const BC_NAME = 'ai-office:demo';
 
 const AGENTS = [
@@ -134,7 +136,7 @@ function statusKey(v) {
 }
 
 const TASK_ALIAS = {
-  '할 일': 'todo', 'todo': 'todo', '할일': 'todo', backlog: 'todo', open: 'todo',
+  '할 일': 'todo', todo: 'todo', '할일': 'todo', backlog: 'todo', open: 'todo',
   '진행 중': 'doing', '진행': 'doing', doing: 'doing', 'in progress': 'doing', inprogress: 'doing',
   '완료': 'done', done: 'done', complete: 'done', completed: 'done', closed: 'done',
 };
@@ -143,18 +145,45 @@ function taskStatusKey(v) {
   return TASK_ALIAS[raw] || TASK_ALIAS[raw.toLowerCase()] || 'todo';
 }
 
+function normalizeEmails(v) {
+  const arr = Array.isArray(v) ? v : String(v == null ? '' : v).split(/[\s,;]+/);
+  const out = [];
+  for (const item of arr) {
+    const e = String(item).trim().toLowerCase();
+    if (e && e.indexOf('@') > 0 && out.indexOf(e) === -1) out.push(e);
+  }
+  return out;
+}
+
 /* ------------------------------ 상태 ------------------------------ */
 
 const state = {
-  mode: 'demo',          // 'demo' | 'firebase'
+  mode: 'demo',            // 'demo' | 'firebase'
   officeId: 'default',
   cfg: null,
+  allowedEmails: [],
   agents: {},
   messages: [],
   tasks: [],
   backend: null,
   listenError: '',
+  // 인증
+  authMod: null,
+  auth: null,
+  user: null,
+  authReady: false,
+  // 잠금
+  pinEnabled: false,
+  unlocked: false,
+  locked: false,
 };
+
+function currentEmail() {
+  return state.user && state.user.email ? String(state.user.email).toLowerCase() : '';
+}
+function needsAuth() {
+  return state.mode === 'firebase' && state.allowedEmails.length > 0;
+}
 
 /* --------------------------- 데모 백엔드 --------------------------- */
 
@@ -199,8 +228,10 @@ function createDemoBackend() {
   let data = loadDemoData();
   const listeners = { agents: [], messages: [], tasks: [] };
   let chan = null;
+  let started = false;
 
   const emit = () => {
+    if (!started) return;
     listeners.agents.forEach((f) => f({ ...data.agents }));
     listeners.messages.forEach((f) => f(data.messages.slice()));
     listeners.tasks.forEach((f) => f(data.tasks.slice()));
@@ -226,9 +257,12 @@ function createDemoBackend() {
 
   return {
     kind: 'demo',
+    get started() { return started; },
     on(kind, fn) { listeners[kind].push(fn); },
-    start() { emit(); },
+    start() { started = true; emit(); },
+    stop() { started = false; },
     destroy() {
+      started = false;
       window.removeEventListener('storage', onStorage);
       if (chan) chan.close();
     },
@@ -272,35 +306,39 @@ function firebaseAppName(cfg) {
   return `ai-office:${cfg.projectId}:${tail}`;
 }
 
-async function createFirebaseBackend(cfg, officeId) {
+async function loadFirebase(cfg) {
   const base = `https://www.gstatic.com/firebasejs/${FB_VERSION}`;
-  const [appMod, fs] = await Promise.all([
+  const [appMod, fs, authMod] = await Promise.all([
     import(`${base}/firebase-app.js`),
     import(`${base}/firebase-firestore.js`),
+    import(`${base}/firebase-auth.js`),
   ]);
-
   const name = firebaseAppName(cfg);
   let app;
   try { app = appMod.getApp(name); }
   catch (e) { app = appMod.initializeApp(cfg, name); }
+  return { app, fs, authMod, db: fs.getFirestore(app), auth: authMod.getAuth(app) };
+}
 
-  const db = fs.getFirestore(app);
+async function createFirebaseBackend(cfg, officeId) {
+  const { fs, authMod, db, auth } = await loadFirebase(cfg);
+
   const officePath = ['office', officeId];
-
   const col = (sub) => fs.collection(db, ...officePath, sub);
   const docRef = (sub, id) => fs.doc(db, ...officePath, sub, id);
 
   const listeners = { agents: [], messages: [], tasks: [] };
-  const unsubs = [];
+  let unsubs = [];
   let destroyed = false;
+  let started = false;
 
   const onListenError = (err) => {
     console.error('[firestore]', err);
     if (destroyed) return;
-    state.listenError = err && err.code ? err.code : String(err && err.message || err);
+    state.listenError = err && err.code ? err.code : String((err && err.message) || err);
     setBadge('error', '연결 오류');
     showBanner(
-      `Firestore 오류(${esc(state.listenError)}). 보안 규칙을 확인해 주세요. ⚙️ Firebase 연결 → "Firestore 보안 규칙"을 그대로 붙여넣으면 해결됩니다.`
+      `Firestore 오류(<b>${esc(state.listenError)}</b>). 보안 규칙을 확인해 주세요. ⚙️ 설정 → "Firestore 보안 규칙"을 그대로 붙여넣으면 해결됩니다.`
     );
   };
 
@@ -313,17 +351,23 @@ async function createFirebaseBackend(cfg, officeId) {
     updatedAt: toMs(d.updatedAt) || toMs(d.lastUpdated) || 0,
   });
 
-  return {
+  const backend = {
     kind: 'firebase',
+    authMod,
+    auth,
+    get started() { return started; },
     on(kind, fn) { listeners[kind].push(fn); },
 
     start() {
+      if (destroyed || started) return;
+      started = true;
+
       let gotSnapshot = false;
       const healthTimer = setTimeout(() => {
-        if (destroyed || gotSnapshot) return;
+        if (destroyed || !started || gotSnapshot) return;
         setBadge('pending', '응답 대기 중…');
         showBanner(
-          'Firestore에 설정은 적용됐지만 12초 동안 응답이 없습니다. 네트워크, projectId, 그리고 Firestore Database가 실제로 만들어져 있는지 확인해 주세요.'
+          'Firestore에 설정은 적용됐지만 12초 동안 응답이 없습니다. 네트워크, projectId, 로그인 상태, 그리고 Firestore Database가 실제로 만들어져 있는지 확인해 주세요.'
         );
       }, 12000);
       const noteSnapshot = () => {
@@ -364,6 +408,7 @@ async function createFirebaseBackend(cfg, officeId) {
           fs.query(col('messages'), fs.orderBy('createdAt', 'desc'), fs.limit(200)),
           (snap) => {
             if (destroyed) return;
+            noteSnapshot();
             const arr = snap.docs
               .map((d) => normalizeMessage({ id: d.id, ...d.data() }))
               .sort((a, b) => a.createdAt - b.createdAt);
@@ -378,6 +423,7 @@ async function createFirebaseBackend(cfg, officeId) {
           fs.query(col('tasks'), fs.orderBy('createdAt', 'asc')),
           (snap) => {
             if (destroyed) return;
+            noteSnapshot();
             const arr = snap.docs.map((d) => normalizeTask({ id: d.id, ...d.data() }));
             listeners.tasks.forEach((f) => f(arr));
           },
@@ -386,9 +432,15 @@ async function createFirebaseBackend(cfg, officeId) {
       );
     },
 
+    stop() {
+      started = false;
+      unsubs.forEach((u) => { try { u(); } catch (e) {} });
+      unsubs = [];
+    },
+
     destroy() {
       destroyed = true;
-      unsubs.forEach((u) => { try { u(); } catch (e) {} });
+      backend.stop();
     },
 
     async setAgent(id, patch) {
@@ -416,23 +468,19 @@ async function createFirebaseBackend(cfg, officeId) {
 
     reset() {},
   };
+
+  return backend;
 }
 
 /** 연결 테스트: 실제로 한 번 쓰고 다시 읽어 와서 "서버까지 닿는지"를 확인한다. */
 async function testFirebase(cfg, officeId) {
-  const base = `https://www.gstatic.com/firebasejs/${FB_VERSION}`;
-  const [appMod, fs] = await Promise.all([
-    import(`${base}/firebase-app.js`),
-    import(`${base}/firebase-firestore.js`),
-  ]);
-  const name = firebaseAppName(cfg);
-  let app;
-  try { app = appMod.getApp(name); } catch (e) { app = appMod.initializeApp(cfg, name); }
-  const db = fs.getFirestore(app);
+  const { fs, db, authMod, auth } = await loadFirebase(cfg);
 
   const pingRef = fs.doc(db, 'office', officeId, 'meta', 'connectionTest');
   const stamp = Date.now();
-  // setDoc 은 서바가 받아줘야 resolve 되므로, 이게 통과하면 쓰기 권한과 연결이 살아 있다는 뜻.
+
+  if (auth) { try { await authMod.getRedirectResult(auth); } catch (e) {} }
+
   await fs.setDoc(pingRef, { at: stamp, client: 'web', testedAt: stamp }, { merge: true });
   const snap = await fs.getDoc(pingRef);
   const at = snap.exists() ? Number(snap.data().at) : 0;
@@ -446,7 +494,7 @@ function describeError(err) {
   const code = (err && (err.code || err.name)) || '';
   const msg = (err && err.message) || String(err);
   if (String(code).includes('permission-denied') || String(msg).includes('permission')) {
-    return '권한이 없습니다(permission-denied). Firestore 보안 규칙에서 office/{officeId}/** 읽기·쓰기를 허용해 주세요. 아래 규칙을 그대로 붙여넣으면 됩니다.';
+    return '권한이 없습니다(permission-denied). Firestore 보안 규칙에서 허용된 계정으로 로그인했는지, 규칙에 그 이메일이 들어 있는지 확인해 주세요.';
   }
   if (String(code).includes('unavailable') || String(msg).includes('offline')) {
     return 'Firestore에 닿지 못했습니다(unavailable). 네트워크와 프로젝트 ID를 확인해 주세요.';
@@ -464,6 +512,17 @@ function describeError(err) {
     return 'API 키가 거부되었습니다. firebaseConfig를 다시 복사해 주세요.';
   }
   return msg;
+}
+
+function authErrorText(err) {
+  const code = (err && (err.code || '')) || '';
+  if (code.includes('popup-closed-by-user')) return '로그인 창을 닫았습니다.';
+  if (code.includes('popup-blocked') || code.includes('cancelled-popup-request')) return '팝업이 차단됐습니다. 다시 눌러 주세요.';
+  if (code.includes('operation-not-allowed')) return 'Firebase 콘솔 → Authentication → Sign-in method 에서 Google 로그인을 켜 주세요.';
+  if (code.includes('unauthorized-domain')) return '이 도메인이 승인되지 않았습니다. Authentication → Settings → 승인된 도메인에 maverick-yun.github.io 를 추가해 주세요.';
+  if (code.includes('network-request-failed')) return '네트워크 오류로 로그인하지 못했습니다.';
+  if (code.includes('internal-error') || code.includes('account-exists')) return '로그인 중 문제가 생겼습니다: ' + ((err && err.message) || code);
+  return (err && err.message) || String(err);
 }
 
 /* --------------------------- 메시지/태스크 정규화 --------------------------- */
@@ -646,6 +705,18 @@ function updateConnBadge() {
   renderModalStatus();
 }
 
+function updateUserChip() {
+  const chip = $('#userChip');
+  const show = state.mode === 'firebase' && !!state.user;
+  chip.hidden = !show;
+  if (show) {
+    $('#userEmail').textContent = state.user.displayName
+      ? `${state.user.displayName} · ${state.user.email}`
+      : state.user.email;
+  }
+  $('#settingsBtn').textContent = state.mode === 'firebase' ? '⚙️ 설정' : '⚙️ Firebase 연결';
+}
+
 function showBanner(text) {
   $('#bannerText').innerHTML = text;
   $('#banner').hidden = false;
@@ -663,6 +734,82 @@ function toast(text, kind) {
     el.style.transform = 'translateY(6px)';
     setTimeout(() => el.remove(), 320);
   }, 3200);
+}
+
+/* -------------------------------- 잠금 -------------------------------- */
+
+async function hashPin(pin) {
+  const raw = 'ai-office|' + String(pin);
+  try {
+    if (window.crypto && crypto.subtle && crypto.subtle.digest) {
+      const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(raw));
+      return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, '0')).join('');
+    }
+  } catch (e) { /* 아래 대체 해시로 */ }
+  let h = 0x811c9dc5;
+  for (let i = 0; i < raw.length; i++) { h ^= raw.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+  return 'fnv' + h.toString(16);
+}
+
+function readPinHash() {
+  try { return localStorage.getItem(LS_PIN) || ''; } catch (e) { return ''; }
+}
+function setPinHash(h) {
+  try {
+    if (h) localStorage.setItem(LS_PIN, h);
+    else localStorage.removeItem(LS_PIN);
+  } catch (e) {}
+}
+function setUnlocked(v) {
+  state.unlocked = !!v;
+  try {
+    if (v) sessionStorage.setItem(SS_UNLOCK, '1');
+    else sessionStorage.removeItem(SS_UNLOCK);
+  } catch (e) {}
+}
+
+function refreshPinState() {
+  state.pinEnabled = !!readPinHash();
+  const el = $('#pinState');
+  if (el) el.textContent = state.pinEnabled ? '지금 이 기기는 PIN 잠금이 켜져 있어요.' : 'PIN 잠금이 꺼져 있어요.';
+}
+
+function showLockError(msg) {
+  const el = $('#lockErr');
+  if (!el) return;
+  if (!msg) { el.hidden = true; el.textContent = ''; return; }
+  el.textContent = msg;
+  el.hidden = false;
+}
+
+function updateLock() {
+  const pinLocked = state.pinEnabled && !state.unlocked;
+  const authLocked = needsAuth() && !state.user;
+  const locked = pinLocked || authLocked;
+
+  state.locked = locked;
+  const screen = $('#lockscreen');
+  screen.hidden = !locked;
+  document.body.classList.toggle('is-locked', locked);
+
+  $('#pinForm').hidden = !pinLocked;
+  $('#googleBox').hidden = !authLocked;
+
+  if (authLocked) {
+    $('#lockTitle').textContent = '대표님만 들어올 수 있는 오피스';
+    $('#lockDesc').textContent = '허용된 Google 계정으로 로그인하면 오피스가 열립니다.';
+    $('#googleNote').textContent = state.allowedEmails.length
+      ? '허용 계정: ' + state.allowedEmails.join(', ')
+      : '';
+    $('#lockFootNote').textContent = '데이터는 Firebase 보안 규칙으로 보호됩니다.';
+  } else if (pinLocked) {
+    $('#lockTitle').textContent = '이 기기는 잠겨 있어요';
+    $('#lockDesc').textContent = 'PIN을 입력하면 오피스가 열립니다.';
+    $('#lockFootNote').textContent = 'PIN은 이 브라우저에만 저장됩니다.';
+  }
+
+  if (!locked) showLockError('');
+  renderModalStatus();
 }
 
 /* ------------------------------ 백엔드 연결 ------------------------------ */
@@ -683,7 +830,6 @@ function bindBackend(be) {
     renderBoard();
     renderStats();
   });
-  be.start();
 }
 
 function connectDemo() {
@@ -691,14 +837,25 @@ function connectDemo() {
   state.mode = 'demo';
   state.cfg = null;
   state.listenError = '';
+  state.user = null;
+  state.auth = null;
+  state.authMod = null;
   const be = createDemoBackend();
   state.backend = be;
   bindBackend(be);
+
+  // PIN 잠금 상태면 내용은 열지 않고 잠금 화면만 보여 준다.
+  updateLock();
+  if (!state.locked) be.start();
+  else be.stop();
+
   updateConnBadge();
+  updateUserChip();
   return be;
 }
 
 async function connectFirebase(cfg, officeId, opts = {}) {
+  opts = opts || {};
   setBadge('pending', '연결 중…');
   try {
     const be = await createFirebaseBackend(cfg, officeId);
@@ -708,10 +865,22 @@ async function connectFirebase(cfg, officeId, opts = {}) {
     state.cfg = cfg;
     state.officeId = officeId;
     state.listenError = '';
+    if (opts.allowedEmails !== undefined) {
+      state.allowedEmails = normalizeEmails(opts.allowedEmails);
+    }
+    state.authMod = be.authMod;
+    state.auth = be.auth;
     bindBackend(be);
+    saveConfig({
+      mode: 'firebase',
+      firebaseConfig: cfg,
+      officeId,
+      allowedEmails: state.allowedEmails,
+    });
+    startAuthWatch();
     updateConnBadge();
-    saveConfig({ mode: 'firebase', firebaseConfig: cfg, officeId });
-    if (!opts.silent) toast('Firebase 실시간 연결 완료 🎉', 'ok');
+    updateUserChip();
+    if (!opts.silent) toast('Firebase 연결 완료 · 로그인 확인 중', 'ok');
     return true;
   } catch (err) {
     console.error(err);
@@ -721,6 +890,95 @@ async function connectFirebase(cfg, officeId, opts = {}) {
     if (opts.modal) showTest('❌ 연결 실패\n' + msg, false);
     else toast('연결 실패: ' + msg, 'err');
     return false;
+  }
+}
+
+function startAuthWatch() {
+  const { authMod, auth } = state;
+  if (!authMod || !auth) return;
+
+  if (!state.authWatched) {
+    state.authWatched = true;
+    authMod.onAuthStateChanged(auth, (user) => {
+      handleAuthState(user);
+    });
+  }
+  // 리다이렉트 로그인(모바일) 결과 회수
+  authMod.getRedirectResult(auth).catch(() => {});
+}
+
+function handleAuthState(user) {
+  state.authReady = true;
+
+  if (!user) {
+    state.user = null;
+    applyGate();
+    return;
+  }
+
+  const email = String(user.email || '').toLowerCase();
+  if (state.allowedEmails.length && state.allowedEmails.indexOf(email) === -1) {
+    state.user = null;
+    applyGate();
+    showLockError(`이 계정(${email})은 허용 목록에 없습니다. ${state.allowedEmails.join(', ')} 로 로그인해 주세요.`);
+    if (state.authMod && state.auth) state.authMod.signOut(state.auth).catch(() => {});
+    return;
+  }
+
+  state.user = {
+    uid: user.uid,
+    email: user.email,
+    displayName: user.displayName || '',
+    photoURL: user.photoURL || '',
+  };
+  applyGate();
+}
+
+/** 로그인 여부에 따라 리스너를 켜고 끈다. */
+function applyGate() {
+  const be = state.backend;
+  updateLock();
+  updateUserChip();
+  if (!be) return;
+  if (!state.locked) {
+    if (!be.started) be.start();
+  } else if (be.started) {
+    be.stop();
+  }
+}
+
+async function signInGoogle() {
+  if (!state.authMod || !state.auth) {
+    showLockError('Firebase 연결이 먼저 필요합니다. ⚙️ 설정에서 연결해 주세요.');
+    return;
+  }
+  const btn = $('#googleBtn');
+  btn.disabled = true;
+  showLockError('');
+  const provider = new state.authMod.GoogleAuthProvider();
+  try {
+    await state.authMod.signInWithPopup(state.auth, provider);
+  } catch (err) {
+    const code = (err && err.code) || '';
+    if (code.includes('popup-closed-by-user')) {
+      // 사용자가 그냥 취소한 경우
+    } else if (code.includes('popup-blocked') || code.includes('operation-not-supported')) {
+      try { await state.authMod.signInWithRedirect(state.auth, provider); }
+      catch (e2) { showLockError(authErrorText(e2)); }
+    } else {
+      showLockError(authErrorText(err));
+    }
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function signOutUser() {
+  try {
+    if (state.authMod && state.auth) await state.authMod.signOut(state.auth);
+    toast('로그아웃했어요');
+  } catch (e) {
+    toast('로그아웃 실패: ' + authErrorText(e), 'err');
   }
 }
 
@@ -740,14 +998,17 @@ function resolveConfig() {
   const fileCfg = (window.AI_OFFICE_CONFIG || {});
   const officeId =
     (saved && saved.officeId) || fileCfg.officeId || 'default';
-  if (saved && saved.mode === 'demo') return { firebaseConfig: null, officeId };
+  const allowedEmails = normalizeEmails(
+    (saved && saved.allowedEmails) || fileCfg.allowedEmails || []
+  );
+  if (saved && saved.mode === 'demo') return { firebaseConfig: null, officeId, allowedEmails };
   if (saved && saved.firebaseConfig && saved.firebaseConfig.apiKey) {
-    return { firebaseConfig: saved.firebaseConfig, officeId: saved.officeId || officeId };
+    return { firebaseConfig: saved.firebaseConfig, officeId: saved.officeId || officeId, allowedEmails };
   }
   if (fileCfg.firebaseConfig && fileCfg.firebaseConfig.apiKey) {
-    return { firebaseConfig: fileCfg.firebaseConfig, officeId };
+    return { firebaseConfig: fileCfg.firebaseConfig, officeId, allowedEmails };
   }
-  return { firebaseConfig: null, officeId };
+  return { firebaseConfig: null, officeId, allowedEmails };
 }
 
 /** 붙여넣은 텍스트(firebaseConfig)를 객체로 파싱한다. 관대하게 처리. */
@@ -790,8 +1051,13 @@ function renderModalStatus() {
   const el = $('#modalStatus');
   if (!el) return;
   if (state.mode === 'firebase') {
+    const who = state.user && state.user.email ? state.user.email : '로그인 전';
+    const lock = state.allowedEmails.length
+      ? `허용 계정 ${state.allowedEmails.length}개`
+      : '잠금 없음';
     el.innerHTML = `<span>🟢</span><div><b>Firebase 실시간 연결됨</b><br>
-      프로젝트 <b>${esc(state.cfg ? state.cfg.projectId : '-')}</b> · 오피스 <b>${esc(state.officeId)}</b></div>`;
+      프로젝트 <b>${esc(state.cfg ? state.cfg.projectId : '-')}</b> · 오피스 <b>${esc(state.officeId)}</b><br>
+      로그인 <b>${esc(who)}</b> · ${esc(lock)}</div>`;
   } else {
     el.innerHTML = `<span>🟡</span><div><b>데모 모드 (로컬)</b><br>
       지금은 이 브라우저에만 저장됩니다. Firebase를 연결하면 뮤즈 · 듀엣과 같은 데이터를 실시간으로 씁니다.</div>`;
@@ -805,26 +1071,53 @@ function showTest(text, ok) {
   el.textContent = text;
 }
 
-const RULES_TEXT = `rules_version = '2';
+function readEmailsField() {
+  const el = $('#emailsInput');
+  return el ? normalizeEmails(el.value) : state.allowedEmails.slice();
+}
+
+function rulesText() {
+  const emails = readEmailsField();
+  const list = emails.length ? emails : ['dolmeng21@gmail.com'];
+  const arr = list.map((e) => `'${e}'`).join(', ');
+  return `rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // AI 오피스가 쓰는 경로만 열어 줍니다.
+    // 이 오피스 경로만, 로그인한 사람 중 허용된 이메일에게만 열어 줍니다.
     match /office/{officeId}/{document=**} {
-      allow read, write: if true;
+      allow read, write: if request.auth != null
+        && request.auth.token.email in [${arr}];
     }
 
   }
 }`;
+}
 
 function schemaText() {
   const oid = ($('#officeIdInput') && $('#officeIdInput').value.trim()) || state.officeId || 'default';
+  const emails = readEmailsField();
+  const loginBlock = emails.length
+    ? `0. 로그인 (필수)
+   이 오피스는 허용된 계정만 읽고 쓸 수 있어. 로그인하지 않으면 모든 요청이 거부돼.
+   허용 계정: ${emails.join(', ')}
+
+   import { getAuth, signInWithEmailAndPassword } from
+     'https://www.gstatic.com/firebasejs/${FB_VERSION}/firebase-auth.js';
+   const auth = getAuth(app);
+   // Firebase 콘솔 → Authentication → Sign-in method 에서 Email/Password 를 켜고,
+   // 위 허용 계정을 Users 에 추가해 둔 뒤 아래처럼 로그인해.
+   await signInWithEmailAndPassword(auth, '${emails[emails.length - 1]}', '비밀번호');
+
+`
+    : '0. 로그인 : 이 오피스에는 아직 로그인 잠금이 없어. (설정에서 허용 이메일을 넣으면 잠긴다)\n\n';
+
   return `[AI 오피스 공유 규칙]
 
 너와 나는 하나의 Firebase Firestore를 공유해서 실시간으로 협업해.
 오피스 ID: ${oid}
 
-1. 데이터 경로 (Firestore)
+${loginBlock}1. 데이터 경로 (Firestore)
    - 에이전트 : office/${oid}/agents/{pickle|muse|duet}
        { name, icon, role, status, task, updatedAt }
        status = "working" | "meeting" | "idle" | "break"
@@ -838,7 +1131,6 @@ function schemaText() {
        status   = "todo" | "doing" | "done"
 
 2. 시간 값은 모두 epoch 밀리초 숫자로 써 줘. (예: Date.now())
-   숫자 대신 서버 타임스탬프를 써도 읽는 쪽이 알아서 변환해.
 
 3. 너(뮤즈/듀엣)의 상태는 네 문서만 갱신해. 다른 에이전트 문서는 건드리지 마.
 
@@ -886,17 +1178,25 @@ await updateDoc(doc(col('tasks'), ref.id), { status: 'doing', updatedAt: Date.no
    진행 상황은 내 상태(task)와 태스크 보드, 그리고 메시지로 알려 줘.`;
 }
 
+function refreshRules() {
+  const rp = $('#rulesPre');
+  const sp = $('#schemaPre');
+  if (rp) rp.textContent = rulesText();
+  if (sp) sp.textContent = schemaText();
+}
+
 function openSettings() {
   renderModalStatus();
   const cfg = state.cfg || (loadConfig() || {}).firebaseConfig;
   if (cfg) $('#cfgInput').value = JSON.stringify(cfg, null, 2);
   $('#officeIdInput').value = state.officeId || 'default';
-  $('#rulesPre').textContent = RULES_TEXT;
-  $('#schemaPre').textContent = schemaText();
+  $('#emailsInput').value = state.allowedEmails.join(', ');
+  refreshPinState();
+  refreshRules();
   $('#testResult').hidden = true;
   $('#settingsModal').hidden = false;
   document.body.style.overflow = 'hidden';
-  setTimeout(() => $('#cfgInput').focus(), 60);
+  setTimeout(() => { if (!cfg) $('#cfgInput').focus(); }, 60);
 }
 
 function closeSettings() {
@@ -993,6 +1293,7 @@ function bindUI() {
   });
   $('#settingsBtn').addEventListener('click', openSettings);
   $('#guideBtn').addEventListener('click', openSettings);
+  $('#lockSettingsBtn').addEventListener('click', openSettings);
   $('#closeSettings').addEventListener('click', closeSettings);
   $('#settingsModal').addEventListener('click', (e) => {
     if (e.target.id === 'settingsModal') closeSettings();
@@ -1000,6 +1301,29 @@ function bindUI() {
   $('#bannerClose').addEventListener('click', hideBanner);
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && !$('#settingsModal').hidden) closeSettings();
+  });
+
+  // 로그인 / 로그아웃
+  $('#googleBtn').addEventListener('click', signInGoogle);
+  $('#logoutBtn').addEventListener('click', signOutUser);
+
+  // PIN
+  $('#pinForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const val = $('#pinInput').value.trim();
+    if (!val) return;
+    const want = readPinHash();
+    const got = await hashPin(val);
+    if (got === want) {
+      setUnlocked(true);
+      $('#pinInput').value = '';
+      showLockError('');
+      applyGate();
+    } else {
+      showLockError('PIN이 맞지 않습니다.');
+      $('#pinInput').value = '';
+      $('#pinInput').focus();
+    }
   });
 
   // 에이전트 카드
@@ -1041,17 +1365,26 @@ function bindUI() {
   });
 
   // 설정 모달
+  $('#emailsInput').addEventListener('input', refreshRules);
+
   $('#testBtn').addEventListener('click', async () => {
     const btn = $('#testBtn');
     let cfg;
     try { cfg = parseFirebaseConfig($('#cfgInput').value); }
     catch (err) { showTest('❌ ' + err.message, false); return; }
     const officeId = ($('#officeIdInput').value || 'default').trim() || 'default';
+    const emails = readEmailsField();
+
+    if (emails.length && !state.user) {
+      showTest('ℹ️ 허용 이메일이 설정되어 있습니다. "저장하고 연결" 후 Google 로그인을 마치고 다시 테스트해 주세요. (로그인 전에는 규칙이 쓰기를 막습니다)', true);
+      return;
+    }
+
     btn.disabled = true;
     const label = btn.textContent;
     btn.textContent = '확인 중…';
     try {
-      const r = await withTimeout(testFirebase(cfg, officeId), 12000, 'timeout');
+      await withTimeout(testFirebase(cfg, officeId), 12000, 'timeout');
       showTest(`✅ 쓰기·읽기 모두 성공! 프로젝트 ${cfg.projectId} · 오피스 ${officeId}`, true);
     } catch (err) {
       showTest('❌ ' + describeError(err), false);
@@ -1066,24 +1399,43 @@ function bindUI() {
     try { cfg = parseFirebaseConfig($('#cfgInput').value); }
     catch (err) { showTest('❌ ' + err.message, false); return; }
     const officeId = ($('#officeIdInput').value || 'default').trim() || 'default';
+    const emails = readEmailsField();
     const btn = $('#saveBtn');
     btn.disabled = true;
     btn.textContent = '연결 중…';
-    const ok = await connectFirebase(cfg, officeId, { modal: true });
+    const ok = await connectFirebase(cfg, officeId, { modal: true, allowedEmails: emails });
     btn.disabled = false;
     btn.textContent = '저장하고 연결';
     if (ok) {
-      showTest(`✅ 연결 완료! 프로젝트 ${cfg.projectId} · 오피스 ${officeId}`, true);
-      setTimeout(() => { closeSettings(); renderAll(); }, 800);
+      showTest(`✅ 연결 완료! 프로젝트 ${cfg.projectId} · 오피스 ${officeId}`
+        + (emails.length ? `\n🔒 허용 계정 ${emails.length}개 — 로그인 화면에서 Google 로그인을 마쳐 주세요.` : ''), true);
+      setTimeout(() => { closeSettings(); renderAll(); }, 900);
     }
   });
 
   $('#disconnectBtn').addEventListener('click', () => {
-    saveConfig({ mode: 'demo', officeId: state.officeId });
+    saveConfig({ mode: 'demo', officeId: state.officeId, allowedEmails: state.allowedEmails });
     connectDemo();
     $('#testResult').hidden = true;
     toast('데모 모드로 돌아왔어요');
     renderModalStatus();
+  });
+
+  // PIN 관리
+  $('#pinSaveBtn').addEventListener('click', async () => {
+    const val = $('#pinSetInput').value.trim();
+    if (!/^\d{4,8}$/.test(val)) { toast('PIN은 숫자 4~8자리로 정해 주세요.', 'err'); return; }
+    setPinHash(await hashPin(val));
+    $('#pinSetInput').value = '';
+    refreshPinState();
+    toast('PIN 잠금을 켰어요. 다음부터 이 기기에서 PIN을 물어봅니다.', 'ok');
+  });
+
+  $('#pinClearBtn').addEventListener('click', () => {
+    setPinHash('');
+    setUnlocked(true);
+    refreshPinState();
+    toast('PIN 잠금을 해제했어요');
   });
 
   $('#resetDemoBtn').addEventListener('click', () => {
@@ -1104,7 +1456,6 @@ function bindUI() {
         btn.textContent = '복사됨 ✓';
         setTimeout(() => { btn.textContent = old; }, 1400);
       } catch (e) {
-        // 클립보드 권한이 없을 때: 선택해서 복사하도록 안내
         const range = document.createRange();
         range.selectNodeContents(src);
         const sel = window.getSelection();
@@ -1134,15 +1485,27 @@ async function boot() {
   applyTheme(localStorage.getItem(LS_THEME) || 'dark');
   bindUI();
 
+  // 기기 PIN 잠금 상태 읽기
+  state.pinEnabled = !!readPinHash();
+  try { state.unlocked = sessionStorage.getItem(SS_UNLOCK) === '1'; } catch (e) { state.unlocked = false; }
+
   const resolved = resolveConfig();
   state.officeId = resolved.officeId;
+  state.allowedEmails = resolved.allowedEmails;
 
   if (resolved.firebaseConfig) {
-    const ok = await connectFirebase(resolved.firebaseConfig, resolved.officeId, { silent: true });
+    // 로그인 잠금이 켜져 있으면 내용을 그리기 전에 잠금 화면만 보여 준다.
+    const ok = await connectFirebase(resolved.firebaseConfig, resolved.officeId, {
+      silent: true, allowedEmails: resolved.allowedEmails,
+    });
     if (!ok) connectDemo();
   } else {
     connectDemo();
   }
+
+  updateLock();
+  updateUserChip();
+  if (!state.locked) renderAll();
 
   tick();
   setInterval(tick, 1000);

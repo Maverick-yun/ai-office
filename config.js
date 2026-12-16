@@ -19,6 +19,10 @@ window.AI_OFFICE_CONFIG = {
   // 뮤즈·듀엣과 반드시 같은 값을 씁니다. (Firestore 경로: office/{officeId}/...)
   officeId: 'default',
 
+  // 로그인 잠금: 여기 적은 Google 계정만 오피스를 열 수 있습니다.
+  // 비워 두면 잠금이 꺼집니다. (예: ['dolmeng21@gmail.com'])
+  allowedEmails: [],
+
   // null 이면 데모 모드(로컬)로 시작합니다.
   firebaseConfig: null,
 };
