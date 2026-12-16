@@ -1,5 +1,5 @@
 /* ==========================================================================
-   AI OFFICE — 피클 · 뮤즈 · 듀엣
+   AI OFFICE — 피클 · 뮤즈 · 듀엣 · 닷츠
    ========================================================================== */
 
 :root {
@@ -310,7 +310,7 @@ html[data-theme="light"] .badge[data-state="live"] { color: #15803d; }
 
 .agents {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   gap: 14px;
   margin-bottom: 26px;
 }
@@ -342,6 +342,43 @@ html[data-theme="light"] .badge[data-state="live"] { color: #15803d; }
 }
 
 .agent-card:hover { transform: translateY(-2px); border-color: color-mix(in srgb, var(--agent) 40%, var(--border)); }
+
+/* 닷츠(🟣) — 보라/바이올렛 포인트 (다크·라이트 공통) */
+.agent[data-id="dots"],
+.agent-card[data-agent="dots"] { --agent: #c084fc; }
+.agent-card[data-agent="dots"]::after { opacity: .9; }
+.agent-card[data-agent="dots"] .agent-avatar {
+  box-shadow: 0 0 24px -5px rgba(192, 132, 252, .6);
+}
+
+/* 닷츠 배지·담당·등록자 표시 */
+.assignee.tag-dots { color: #c084fc; }
+.owner-badge.tag-dots {
+  color: #d8b4fe;
+  background: rgba(192, 132, 252, .14);
+  border-color: rgba(192, 132, 252, .34);
+}
+.msg[data-from="dots"] .msg-meta .to {
+  background: rgba(192, 132, 252, .16);
+  color: #d8b4fe;
+}
+.task.tag-dots,
+.event.tag-dots { border-left-color: #c084fc; }
+
+html[data-theme="light"] .agent-card[data-agent="dots"] { --agent: #9333ea !important; }
+html[data-theme="light"] .msg[data-from="dots"] { --who: #9333ea !important; }
+html[data-theme="light"] .task.tag-dots,
+html[data-theme="light"] .event.tag-dots { border-left-color: #9333ea; }
+html[data-theme="light"] .assignee.tag-dots { color: #7e22ce; }
+html[data-theme="light"] .owner-badge.tag-dots {
+  color: #7e22ce;
+  background: rgba(147, 51, 234, .1);
+  border-color: rgba(147, 51, 234, .3);
+}
+html[data-theme="light"] .msg[data-from="dots"] .msg-meta .to {
+  background: rgba(147, 51, 234, .1);
+  color: #7e22ce;
+}
 
 .agent-top { display: flex; align-items: center; gap: 11px; }
 
@@ -1162,7 +1199,7 @@ html[data-theme="light"] .owner-badge { color: color-mix(in srgb, var(--who) 70%
 /* ------------------------------ responsive ------------------------------ */
 
 @media (max-width: 1080px) {
-  .agents { grid-template-columns: repeat(3, 1fr); }
+  .agents { grid-template-columns: repeat(2, 1fr); }
   .columns { grid-template-columns: 1fr; }
   .feed { max-height: 420px; }
 }
