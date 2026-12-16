@@ -787,6 +787,11 @@ function ddayInfo(ev) {
   return { text: `D-${diff}`, kind: diff <= 7 ? 'soon' : 'far' };
 }
 
+function ownerOf(id) {
+  if (id === 'all') return { name: '전체', icon: '👥', color: '#94a3b8' };
+  return PEOPLE[id] || { name: id || '전체', icon: '🤖', color: '#94a3b8' };
+}
+
 function renderEvents() {
   const list = sortEvents(state.events);
   const box = $('#eventList');
@@ -799,7 +804,7 @@ function renderEvents() {
   }
 
   box.innerHTML = list.map((ev) => {
-    const who = PEOPLE[ev.owner] || { name: ev.owner || '전체', icon: '👥', color: '#94a3b8' };
+    const who = ownerOf(ev.owner);
     const dd = ddayInfo(ev);
     return `
       <article class="event ${dd.kind === 'past' ? 'past' : ''}" style="--who:${who.color}" data-event="${esc(ev.id)}">
