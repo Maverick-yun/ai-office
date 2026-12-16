@@ -610,10 +610,27 @@ function authErrorText(err) {
   const code = (err && (err.code || '')) || '';
   if (code.includes('popup-closed-by-user')) return '로그인 창을 닫았습니다.';
   if (code.includes('popup-blocked') || code.includes('cancelled-popup-request')) return '팝업이 차단됐습니다. 다시 눌러 주세요.';
-  if (code.includes('operation-not-allowed')) return 'Firebase 콘솔 → Authentication → Sign-in method 에서 Google 로그인을 켜 주세요.';
+  if (code.includes('operation-not-allowed')) return '이 로그인 방식이 Firebase에서 꺼져 있습니다. Authentication → Sign-in method 에서 Google과 이메일/비밀번호를 모두 사용 설정해 주세요.';
   if (code.includes('unauthorized-domain')) return '이 도메인이 승인되지 않았습니다. Authentication → Settings → 승인된 도메인에 maverick-yun.github.io 를 추가해 주세요.';
   if (code.includes('network-request-failed')) return '네트워크 오류로 로그인하지 못했습니다.';
-  if (code.includes('internal-error') || code.includes('account-exists')) return '로그인 중 문제가 생겼습니다: ' + ((err && err.message) || code);
+
+  // 이메일 · 비밀번호 로그인
+  if (code.includes('invalid-credential') || code.includes('invalid-login-credentials') || code.includes('wrong-password')) {
+    return '이메일 또는 비밀번호가 맞지 않습니다. 다시 확인해 주세요.';
+  }
+  if (code.includes('user-not-found')) {
+    return '이 이메일로 등록된 계정이 없습니다. 허용 목록에 있는 이메일인지 확인하고, 처음이라면 아래 "재설정 메일 받기"로 비밀번호를 만들어 주세요.';
+  }
+  if (code.includes('invalid-email')) return '이메일 형식이 올바르지 않습니다.';
+  if (code.includes('missing-email')) return '이메일을 입력해 주세요.';
+  if (code.includes('missing-password')) return '비밀번호를 입력해 주세요.';
+  if (code.includes('weak-password')) return '비밀번호가 너무 짧습니다. 6자 이상으로 정해 주세요.';
+  if (code.includes('email-already-in-use')) return '이미 쓰고 있는 이메일입니다.';
+  if (code.includes('too-many-requests')) return '시도가 너무 많아 잠시 막혔습니다. 1~2분 뒤에 다시 시도해 주세요.';
+  if (code.includes('user-disabled')) return '이 계정은 Firebase에서 사용 중지되어 있습니다. Authentication → Users 에서 상태를 확인해 주세요.';
+  if (code.includes('user-token-expired') || code.includes('requires-recent-login')) return '로그인 정보가 만료되었습니다. 다시 로그인해 주세요.';
+
+  if (code.includes('internal-error')) return '로그인 중 문제가 생겼습니다: ' + ((err && err.message) || code);
   return (err && err.message) || String(err);
 }
 
@@ -952,10 +969,12 @@ function updateLock() {
 
   $('#pinForm').hidden = !pinLocked;
   $('#googleBox').hidden = !authLocked;
+  $('#emailOr').hidden = !authLocked;
+  $('#emailForm').hidden = !authLocked;
 
   if (authLocked) {
     $('#lockTitle').textContent = '대표님만 들어올 수 있는 오피스';
-    $('#lockDesc').textContent = '허용된 Google 계정으로 로그인하면 오피스가 열립니다.';
+    $('#lockDesc').textContent = '허용된 계정으로 로그인하면 오피스가 열립니다.';
     $('#googleNote').textContent = state.allowedEmails.length
       ? '허용 계정: ' + state.allowedEmails.join(', ')
       : '';
@@ -966,7 +985,11 @@ function updateLock() {
     $('#lockFootNote').textContent = 'PIN은 이 브라우저에만 저장됩니다.';
   }
 
-  if (!locked) showLockError('');
+  if (!locked) {
+    showLockError('');
+    const pw = $('#emailPw');
+    if (pw) pw.value = '';
+  }
 
   // 잠금 상태에서는 "연결됨" 보다는 "로그인 필요"가 사실에 가깝다.
   if (authLocked) setBadge('pending', '로그인 필요');
@@ -1147,6 +1170,74 @@ async function signInGoogle() {
     } else {
       showLockError(authErrorText(err));
     }
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+function isValidEmail(v) {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(v || ''));
+}
+
+/** 이메일 · 비밀번호 로그인. 허용 목록 확인과 잠금 해제는 onAuthStateChanged 가 맡는다. */
+async function signInEmail(ev) {
+  if (ev && ev.preventDefault) ev.preventDefault();
+  if (!state.authMod || !state.auth) {
+    showLockError('Firebase 연결이 먼저 필요합니다. ⚙️ 설정에서 연결해 주세요.');
+    return;
+  }
+
+  const emailField = $('#emailInput');
+  const pwField = $('#emailPw');
+  const email = String(emailField.value || '').trim().toLowerCase();
+  const pw = String(pwField.value || '');
+
+  if (!email) { showLockError('이메일을 입력해 주세요.'); emailField.focus(); return; }
+  if (!isValidEmail(email)) { showLockError('이메일 형식이 올바르지 않습니다.'); emailField.focus(); return; }
+  if (!pw) { showLockError('비밀번호를 입력해 주세요.'); pwField.focus(); return; }
+
+  const btn = $('#emailBtn');
+  const label = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = '로그인 중…';
+  showLockError('');
+  try {
+    await state.authMod.signInWithEmailAndPassword(state.auth, email, pw);
+    pwField.value = '';
+  } catch (err) {
+    showLockError(authErrorText(err));
+    pwField.focus();
+  } finally {
+    btn.disabled = false;
+    btn.textContent = label;
+  }
+}
+
+/** 비밀번호가 없거나 잊은 경우: 재설정 메일로 비밀번호를 새로 정한다. */
+async function sendPasswordReset() {
+  if (!state.authMod || !state.auth) {
+    showLockError('Firebase 연결이 먼저 필요합니다. ⚙️ 설정에서 연결해 주세요.');
+    return;
+  }
+  const emailField = $('#emailInput');
+  let email = String(emailField.value || '').trim().toLowerCase();
+  if (!email) email = String(state.allowedEmails[0] || '').trim().toLowerCase();
+  if (!email) {
+    showLockError('재설정 메일을 받을 이메일을 위 칸에 입력해 주세요.');
+    emailField.focus();
+    return;
+  }
+  if (!isValidEmail(email)) { showLockError('이메일 형식이 올바르지 않습니다.'); emailField.focus(); return; }
+
+  const btn = $('#emailResetBtn');
+  btn.disabled = true;
+  showLockError('');
+  try {
+    await state.authMod.sendPasswordResetEmail(state.auth, email);
+    emailField.value = email;
+    toast(`${email} 로 재설정 메일을 보냈습니다. 메일함(스팸함도)에서 링크를 눌러 비밀번호를 정해 주세요.`, 'ok');
+  } catch (err) {
+    showLockError(authErrorText(err));
   } finally {
     btn.disabled = false;
   }
@@ -1530,6 +1621,8 @@ function bindUI() {
 
   // 로그인 / 로그아웃
   $('#googleBtn').addEventListener('click', signInGoogle);
+  $('#emailForm').addEventListener('submit', signInEmail);
+  $('#emailResetBtn').addEventListener('click', sendPasswordReset);
   $('#logoutBtn').addEventListener('click', signOutUser);
 
   // PIN

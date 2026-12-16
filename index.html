@@ -9,7 +9,7 @@
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='88'>🏢</text></svg>" />
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
-<link rel="stylesheet" href="./styles.css?v=7" />
+<link rel="stylesheet" href="./styles.css?v=8" />
 </head>
 <body>
 
@@ -167,6 +167,18 @@
       <p class="lock-note" id="googleNote"></p>
     </div>
 
+    <div class="lock-or" id="emailOr" hidden><span>또는 이메일로</span></div>
+
+    <form id="emailForm" class="email-box" hidden autocomplete="on" novalidate>
+      <input id="emailInput" class="email-input" type="email" inputmode="email"
+             autocomplete="email" autocapitalize="off" autocorrect="off" spellcheck="false"
+             placeholder="이메일 주소" aria-label="이메일 주소" />
+      <input id="emailPw" class="email-input" type="password"
+             autocomplete="current-password" placeholder="비밀번호" aria-label="비밀번호" />
+      <button class="btn btn-primary email-submit" type="submit" id="emailBtn">이메일로 로그인</button>
+      <button class="link email-reset" type="button" id="emailResetBtn">처음이거나 비밀번호를 잊으셨나요? 재설정 메일 받기</button>
+    </form>
+
     <form id="pinForm" hidden class="pin-box" autocomplete="off">
       <input id="pinInput" type="password" inputmode="numeric" maxlength="8" placeholder="PIN 4~8자리" />
       <button class="btn btn-primary" type="submit">열기</button>
@@ -280,6 +292,6 @@
 </noscript>
 
 <script src="./config.js?v=4"></script>
-<script type="module" src="./app.js?v=7"></script>
+<script type="module" src="./app.js?v=8"></script>
 </body>
 </html>
