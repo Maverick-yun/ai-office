@@ -577,6 +577,7 @@ html[data-theme="light"] .badge[data-state="live"] { color: #15803d; }
 }
 
 html[data-theme="light"] .dday[data-kind="soon"] { color: #15803d; }
+html[data-theme="light"] .owner-badge { color: color-mix(in srgb, var(--who) 70%, #0b1220); }
 
 .event-main { min-width: 0; }
 
