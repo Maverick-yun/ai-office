@@ -318,6 +318,21 @@ async function createFirebaseBackend(cfg, officeId) {
     on(kind, fn) { listeners[kind].push(fn); },
 
     start() {
+      let gotSnapshot = false;
+      const healthTimer = setTimeout(() => {
+        if (destroyed || gotSnapshot) return;
+        setBadge('pending', '응답 대기 중…');
+        showBanner(
+          'Firestore에 설정은 적용됐지만 12초 동안 응답이 없습니다. 네트워크, projectId, 그리고 Firestore Database가 실제로 만들어져 있는지 확인해 주세요.'
+        );
+      }, 12000);
+      const noteSnapshot = () => {
+        if (gotSnapshot) return;
+        gotSnapshot = true;
+        clearTimeout(healthTimer);
+        if (!state.listenError) { hideBanner(); setBadge('live', 'Firebase 실시간 연결됨'); }
+      };
+
       // 없는 에이전트 문서는 기본값으로 한 번만 만들어 둔다.
       (async () => {
         for (const a of AGENTS) {
@@ -337,6 +352,7 @@ async function createFirebaseBackend(cfg, officeId) {
       unsubs.push(
         fs.onSnapshot(col('agents'), (snap) => {
           if (destroyed) return;
+          noteSnapshot();
           const map = {};
           snap.forEach((d) => { map[d.id] = normalizeAgent(d.id, d.data() || {}); });
           listeners.agents.forEach((f) => f(map));
@@ -402,7 +418,7 @@ async function createFirebaseBackend(cfg, officeId) {
   };
 }
 
-/** 연결 테스트: 설정만으로 실제 읽기가 되는지 확인한다. */
+/** 연결 테스트: 실제로 한 번 쓰고 다시 읽어 와서 "서버까지 닿는지"를 확인한다. */
 async function testFirebase(cfg, officeId) {
   const base = `https://www.gstatic.com/firebasejs/${FB_VERSION}`;
   const [appMod, fs] = await Promise.all([
@@ -413,8 +429,17 @@ async function testFirebase(cfg, officeId) {
   let app;
   try { app = appMod.getApp(name); } catch (e) { app = appMod.initializeApp(cfg, name); }
   const db = fs.getFirestore(app);
-  const snap = await fs.getDocs(fs.query(fs.collection(db, 'office', officeId, 'agents'), fs.limit(1)));
-  return { count: snap.size };
+
+  const pingRef = fs.doc(db, 'office', officeId, 'meta', 'connectionTest');
+  const stamp = Date.now();
+  // setDoc 은 서바가 받아줘야 resolve 되므로, 이게 통과하면 쓰기 권한과 연결이 살아 있다는 뜻.
+  await fs.setDoc(pingRef, { at: stamp, client: 'web', testedAt: stamp }, { merge: true });
+  const snap = await fs.getDoc(pingRef);
+  const at = snap.exists() ? Number(snap.data().at) : 0;
+  if (at !== stamp) {
+    throw new Error('보냈지만 다시 읽은 값이 다릅니다. Firestore 보안 규칙의 읽기 항목을 확인해 주세요.');
+  }
+  return { ok: true };
 }
 
 function describeError(err) {
@@ -1027,7 +1052,7 @@ function bindUI() {
     btn.textContent = '확인 중…';
     try {
       const r = await withTimeout(testFirebase(cfg, officeId), 12000, 'timeout');
-      showTest(`✅ 연결 성공! 프로젝트 ${cfg.projectId} · 오피스 ${officeId} · 에이전트 문서 ${r.count}개 확인`, true);
+      showTest(`✅ 쓰기·읽기 모두 성공! 프로젝트 ${cfg.projectId} · 오피스 ${officeId}`, true);
     } catch (err) {
       showTest('❌ ' + describeError(err), false);
     } finally {
