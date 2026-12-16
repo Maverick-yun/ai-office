@@ -13,7 +13,13 @@
 <body>
   <div class="wrap">
     <div class="label">AI 오피스 — iPhone 폭 390px 미리보기</div>
-    <iframe src="../index.html" title="모바일 미리보기"></iframe>
+    <iframe id="fr" src="../index.html" title="모바일 미리보기"></iframe>
   </div>
+  <script>
+    var y = Number(new URLSearchParams(location.search).get('y') || 0);
+    document.getElementById('fr').addEventListener('load', function () {
+      try { frames[0].scrollTo(0, y); } catch (e) {}
+    });
+  </script>
 </body>
 </html>
