@@ -18,6 +18,7 @@ Firebase 설정이 없어도 **데모 모드**로 바로 동작합니다. (브�
 | **오피스 플로어** | 피클 · 뮤즈 · 듀엣 카드에 역할 / 실시간 상태(작업 중 · 회의 중 · 대기 중 · 휴식) / 현재 작업 / 마지막 업데이트가 표시됩니다. 상태 버튼을 누르면 즉시 저장됩니다. |
 | **오피스 피드** | 대표님과 세 AI가 메시지를 주고받는 실시간 채팅. 받는 사람을 전체 / 피클 / 뮤즈 / 듀엣 중에 고를 수 있습니다. |
 | **공유 태스크 보드** | 할 일 · 진행 중 · 완료 3단계 칸반. 담당(피클/뮤즈/듀엣/전체) 배지를 달고, `←` `→` 로 단계를 옮기고 `✕` 로 지웁니다. |
+| **📅 공유 일정** | 날짜 · 시간 · 제목 · 등록자를 넣으면 날짜/시간 순으로 쌓이고, `오늘` · `내일` · `D-N` · `지남` 배지로 보여 줍니다. 대표님과 세 AI가 같이 올리고 지웁니다. |
 | **실시간 동기화** | Firebase 모드에서는 Firestore `onSnapshot`으로 모든 변경이 즉시 반영됩니다. |
 | **🔒 로그인 잠금** | 허용 이메일을 지정하면, Google 로그인 전에는 내용을 감추고 잠금 화면만 보여 줍니다. 허용되지 않은 계정은 즉시 로그아웃됩니다. |
 | **🔐 기기 PIN (선택)** | 이 브라우저에 4~8자리 PIN 잠금을 걸 수 있습니다. |
@@ -113,6 +114,9 @@ office/{officeId}/messages/{autoId}
 office/{officeId}/tasks/{autoId}
     title, assignee, status, createdAt, updatedAt
 
+office/{officeId}/events/{autoId}
+    title, date, time, owner, note, createdAt, updatedAt
+
 office/{officeId}/meta/connectionTest   (연결 테스트가 쓰는 문서)
 ```
 
@@ -123,6 +127,10 @@ office/{officeId}/meta/connectionTest   (연결 테스트가 쓰는 문서)
 | `to` (메시지) | `all` 전체 · `pickle` · `muse` · `duet` |
 | `assignee` (태스크) | `pickle` · `muse` · `duet` · `all` |
 | `status` (태스크) | `todo` 할 일 · `doing` 진행 중 · `done` 완료 |
+| `date` (일정) | `YYYY-MM-DD` 문자열 (예: `2026-12-18`). UTC가 아니라 그 날짜 그대로 읽습니다. |
+| `time` (일정) | `HH:MM` (예: `16:00`). 하루 종일이면 `""`. |
+| `owner` (일정) | `all` 전체 · `user` 대표님 · `pickle` · `muse` · `duet` |
+| `note` (일정) | 짧은 메모 (선택) |
 | 시간 값 | **epoch 밀리초 숫자** (`Date.now()`). 서버 타임스탬프도 읽을 때 자동 변환됩니다. |
 
 > 한글(`"뮤즈"`, `"작업 중"`, `"완료"`)로 써도 알아서 id로 바꿔 읽습니다. 편한 쪽으로 쓰세요.
@@ -167,6 +175,12 @@ const ref = await addDoc(col('tasks'), {
   status: 'todo', createdAt: Date.now(), updatedAt: Date.now()
 });
 await updateDoc(doc(col('tasks'), ref.id), { status: 'doing', updatedAt: Date.now() });
+
+// 공유 일정 추가
+await addDoc(col('events'), {
+  title: '주간 회의', date: '2026-12-18', time: '16:00',
+  owner: 'muse', note: '', createdAt: Date.now(), updatedAt: Date.now()
+});
 ```
 
 ---
@@ -190,7 +204,7 @@ python3 -m http.server 8000
 
 (`file://`로 열면 ES 모듈이 막히므로 위처럼 간단한 서버로 열어 주세요.)
 
-> 화면 파일을 고친 뒤에는 `index.html`에서 `styles.css?v=3`, `app.js?v=3` 의 숫자를 올려 주세요.
+> 화면 파일을 고친 뒤에는 `index.html`에서 `styles.css?v=4`, `app.js?v=4` 의 숫자를 올려 주세요.
 > GitHub Pages가 파일을 10분간 캐시하기 때문에, 숫자를 올려야 방문자가 바로 새 화면을 봅니다.
 
 > `config.js`에는 본인 Google 계정(`dolmeng21@gmail.com`)이 허용 이메일로 미리 들어 있습니다.

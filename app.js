@@ -111,6 +111,41 @@ function relTime(ts) {
   return `${d.getMonth() + 1}/${d.getDate()}`;
 }
 
+/* 일정은 'YYYY-MM-DD' 문자열로 다룬다. (UTC 로 읽으면 하루씩 밀리므로 로컬 날짜로 해석) */
+
+function parseDay(s) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s == null ? '' : s).trim());
+  return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null;
+}
+
+function dayStr(d = new Date()) {
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+}
+
+/** 오늘 기준 남은 일수 (오늘 0, 내일 1, 어제 -1). 날짜가 없으면 null. */
+function daysFromToday(s) {
+  const d = parseDay(s);
+  if (!d) return null;
+  const now = new Date();
+  return Math.round((d - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 864e5);
+}
+
+/** "12월 18일 (목) 16:00" 처럼 읽기 좋은 형태로. */
+function eventWhen(ev) {
+  const d = parseDay(ev.date);
+  if (!d) return String(ev.date || '날짜 없음');
+  const y = d.getFullYear() === new Date().getFullYear() ? '' : `${d.getFullYear()}. `;
+  const base = `${y}${d.getMonth() + 1}월 ${d.getDate()}일 (${WD[d.getDay()]})`;
+  return ev.time ? `${base} ${ev.time}` : base;
+}
+
+function normTime(v) {
+  const m = /^(\d{1,2}):(\d{2})/.exec(String(v == null ? '' : v).trim());
+  if (!m) return '';
+  const h = Math.min(23, Math.max(0, +m[1]));
+  return `${pad2(h)}:${m[2]}`;
+}
+
 /** '뮤즈' / 'MUSE' / 'muse' 같은 표기를 모두 id 로 정규화한다. */
 const PERSON_ALIAS = {
   '피클': 'pickle', pickle: 'pickle',
@@ -165,6 +200,8 @@ const state = {
   agents: {},
   messages: [],
   tasks: [],
+  events: [],
+  eventDay: '',
   backend: null,
   listenError: '',
   // 인증
@@ -208,6 +245,10 @@ function demoSeed() {
       { id: 'seed-t3', title: '라이트/다크 테마 색 대비 점검', assignee: 'duet', status: 'todo', createdAt: t(70), updatedAt: t(70) },
       { id: 'seed-t4', title: '깃허브 페이지 배포', assignee: 'pickle', status: 'done', createdAt: t(150), updatedAt: t(6) },
     ],
+    events: [
+      { id: 'seed-e1', title: '주간 오피스 회의', date: dayStr(new Date(Date.now() + 2 * 864e5)), time: '10:30', owner: 'all', note: '피클 · 뮤즈 · 듀엣 진행 상황 공유', createdAt: t(70), updatedAt: t(70) },
+      { id: 'seed-e2', title: '카피 초안 마감', date: dayStr(new Date(Date.now() + 5 * 864e5)), time: '', owner: 'muse', note: '', createdAt: t(52), updatedAt: t(52) },
+    ],
   };
 }
 
@@ -216,7 +257,14 @@ function loadDemoData() {
     const raw = localStorage.getItem(LS_DEMO);
     if (raw) {
       const d = JSON.parse(raw);
-      if (d && d.agents && Array.isArray(d.messages) && Array.isArray(d.tasks)) return d;
+      if (d && d.agents && Array.isArray(d.messages) && Array.isArray(d.tasks)) {
+        // 일정 기능이 생기기 전에 저장된 데모 데이터에도 예시 일정을 한 번 넣어 준다.
+        if (!Array.isArray(d.events) || !d.events.length) {
+          d.events = demoSeed().events;
+          try { localStorage.setItem(LS_DEMO, JSON.stringify(d)); } catch (err) {}
+        }
+        return d;
+      }
     }
   } catch (e) { /* 손상된 값은 새로 만든다 */ }
   const seed = demoSeed();
@@ -226,7 +274,7 @@ function loadDemoData() {
 
 function createDemoBackend() {
   let data = loadDemoData();
-  const listeners = { agents: [], messages: [], tasks: [] };
+  const listeners = { agents: [], messages: [], tasks: [], events: [] };
   let chan = null;
   let started = false;
 
@@ -235,6 +283,7 @@ function createDemoBackend() {
     listeners.agents.forEach((f) => f({ ...data.agents }));
     listeners.messages.forEach((f) => f(data.messages.slice()));
     listeners.tasks.forEach((f) => f(data.tasks.slice()));
+    listeners.events.forEach((f) => f(sortEvents(data.events || [])));
   };
 
   const persist = () => {
@@ -292,6 +341,15 @@ function createDemoBackend() {
       data.tasks = data.tasks.filter((x) => x.id !== id);
       persist(); emit();
     },
+    async addEvent(ev) {
+      const now = Date.now();
+      data.events.push({ ...ev, id: uid(), createdAt: now, updatedAt: now });
+      persist(); emit();
+    },
+    async deleteEvent(id) {
+      data.events = data.events.filter((x) => x.id !== id);
+      persist(); emit();
+    },
     reset() {
       data = demoSeed();
       persist(); emit();
@@ -327,7 +385,7 @@ async function createFirebaseBackend(cfg, officeId) {
   const col = (sub) => fs.collection(db, ...officePath, sub);
   const docRef = (sub, id) => fs.doc(db, ...officePath, sub, id);
 
-  const listeners = { agents: [], messages: [], tasks: [] };
+  const listeners = { agents: [], messages: [], tasks: [], events: [] };
   let unsubs = [];
   let destroyed = false;
   let started = false;
@@ -430,6 +488,16 @@ async function createFirebaseBackend(cfg, officeId) {
           onListenError
         )
       );
+
+      // 일정은 날짜 · 시간으로 화면에서 정렬한다. (정렬 쿼리는 time 필드가 없는 문서를 빠뜨린다)
+      unsubs.push(
+        fs.onSnapshot(col('events'), (snap) => {
+          if (destroyed) return;
+          noteSnapshot();
+          const arr = sortEvents(snap.docs.map((d) => normalizeEvent({ id: d.id, ...d.data() })));
+          listeners.events.forEach((f) => f(arr));
+        }, onListenError)
+      );
     },
 
     stop() {
@@ -464,6 +532,15 @@ async function createFirebaseBackend(cfg, officeId) {
 
     async deleteTask(id) {
       await fs.deleteDoc(docRef('tasks', id));
+    },
+
+    async addEvent(ev) {
+      const now = Date.now();
+      await fs.addDoc(col('events'), { ...ev, createdAt: now, updatedAt: now });
+    },
+
+    async deleteEvent(id) {
+      await fs.deleteDoc(docRef('events', id));
     },
 
     reset() {},
@@ -546,6 +623,27 @@ function normalizeTask(t) {
     createdAt: toMs(t.createdAt) || Date.now(),
     updatedAt: toMs(t.updatedAt) || toMs(t.createdAt) || Date.now(),
   };
+}
+
+function normalizeEvent(e) {
+  return {
+    id: e.id,
+    title: String(e.title || e.name || '(제목 없음)'),
+    date: parseDay(e.date) ? String(e.date).trim().slice(0, 10) : dayStr(new Date(toMs(e.createdAt) || Date.now())),
+    time: normTime(e.time),
+    owner: personKey(e.owner || e.who || 'all', 'all'),
+    note: String(e.note || ''),
+    createdAt: toMs(e.createdAt) || Date.now(),
+    updatedAt: toMs(e.updatedAt) || toMs(e.createdAt) || Date.now(),
+  };
+}
+
+/** 날짜 → 시간 오름차순. 시간이 없는 하루 종일 일정은 그날 맨 앞에 온다. */
+function sortEvents(list) {
+  return (list || []).slice().sort((a, b) =>
+    String(a.date || '').localeCompare(String(b.date || '')) ||
+    String(a.time || '').localeCompare(String(b.time || '')) ||
+    a.createdAt - b.createdAt);
 }
 
 /* ------------------------------ 렌더링 ------------------------------ */
@@ -680,10 +778,50 @@ function renderStats() {
   $('#taskCount').textContent = state.tasks.length;
 }
 
+function ddayInfo(ev) {
+  const diff = daysFromToday(ev.date);
+  if (diff === null) return { text: '날짜 없음', kind: 'none' };
+  if (diff < 0) return { text: '지남', kind: 'past' };
+  if (diff === 0) return { text: '오늘', kind: 'today' };
+  if (diff === 1) return { text: '내일', kind: 'soon' };
+  return { text: `D-${diff}`, kind: diff <= 7 ? 'soon' : 'far' };
+}
+
+function renderEvents() {
+  const list = sortEvents(state.events);
+  const box = $('#eventList');
+  if (!box) return;
+  $('#eventCount').textContent = list.length;
+
+  if (!list.length) {
+    box.innerHTML = `<div class="event-empty"><span>📅</span>아직 일정이 없어요.<br>위에서 첫 일정을 추가해 보세요.</div>`;
+    return;
+  }
+
+  box.innerHTML = list.map((ev) => {
+    const who = PEOPLE[ev.owner] || { name: ev.owner || '전체', icon: '👥', color: '#94a3b8' };
+    const dd = ddayInfo(ev);
+    return `
+      <article class="event ${dd.kind === 'past' ? 'past' : ''}" style="--who:${who.color}" data-event="${esc(ev.id)}">
+        <span class="dday" data-kind="${dd.kind}">${esc(dd.text)}</span>
+        <div class="event-main">
+          <p class="event-title">${esc(ev.title)}</p>
+          <div class="event-meta">
+            <span class="when">${esc(eventWhen(ev))}</span>
+            <span class="owner-badge">${esc(who.icon)} ${esc(who.name)}</span>
+            ${ev.note ? `<span class="event-note">${esc(ev.note)}</span>` : ''}
+          </div>
+        </div>
+        <button class="event-del" data-act="del-event" data-id="${esc(ev.id)}" title="일정 삭제" aria-label="일정 삭제">✕</button>
+      </article>`;
+  }).join('');
+}
+
 function renderAll() {
   renderAgents();
   renderFeed();
   renderBoard();
+  renderEvents();
   renderStats();
 }
 
@@ -822,6 +960,7 @@ function clearOfficeView() {
   state.agents = {};
   state.messages = [];
   state.tasks = [];
+  state.events = [];
   const feed = $('#feed');
   if (feed) delete feed.dataset.rendered;
   renderAll();
@@ -844,6 +983,10 @@ function bindBackend(be) {
     state.tasks = list;
     renderBoard();
     renderStats();
+  });
+  be.on('events', (list) => {
+    state.events = list;
+    renderEvents();
   });
 }
 
@@ -1145,6 +1288,11 @@ ${loginBlock}1. 데이터 경로 (Firestore)
        { title, assignee, status, createdAt, updatedAt }
        assignee = "pickle" | "muse" | "duet" | "all"
        status   = "todo" | "doing" | "done"
+   - 일정     : office/${oid}/events/{autoId}
+       { title, date, time, owner, note, createdAt, updatedAt }
+       date  = "YYYY-MM-DD"   (예: "2026-12-18")
+       time  = "HH:MM"        (하루 종일이면 "")
+       owner = "all" | "user" | "pickle" | "muse" | "duet"
 
 2. 시간 값은 모두 epoch 밀리초 숫자로 써 줘. (예: Date.now())
 
@@ -1189,6 +1337,12 @@ const ref = await addDoc(col('tasks'), {
   status: 'todo', createdAt: Date.now(), updatedAt: Date.now()
 });
 await updateDoc(doc(col('tasks'), ref.id), { status: 'doing', updatedAt: Date.now() });
+
+// (5) 공유 일정 추가 (날짜 · 시간 · 등록자)
+await addDoc(col('events'), {
+  title: '주간 회의', date: '2026-12-18', time: '16:00',
+  owner: 'muse', note: '', createdAt: Date.now(), updatedAt: Date.now()
+});
 
 5. 요약: 사장님이 웹 오피스에 남긴 지시(to 가 나인 메시지)를 읽고,
    진행 상황은 내 상태(task)와 태스크 보드, 그리고 메시지로 알려 줘.`;
@@ -1281,6 +1435,41 @@ async function removeTask(id) {
   catch (e) { toast('삭제 실패: ' + describeError(e), 'err'); }
 }
 
+async function addEvent(e) {
+  e.preventDefault();
+  const dateEl = $('#eventDate');
+  const timeEl = $('#eventTime');
+  const titleEl = $('#eventTitle');
+  const title = titleEl.value.trim();
+  const date = (dateEl.value || '').trim() || dayStr();
+
+  if (!title) { toast('일정 제목을 입력해 주세요.', 'err'); titleEl.focus(); return; }
+  if (!parseDay(date)) { toast('날짜를 골라 주세요.', 'err'); dateEl.focus(); return; }
+
+  const owner = $('#eventOwner').value || 'all';
+  const btn = $('#eventForm button[type="submit"]');
+  if (btn) btn.disabled = true;
+  try {
+    await state.backend.addEvent({ title, date, time: normTime(timeEl.value), owner, note: '' });
+    titleEl.value = '';
+    timeEl.value = '';
+    titleEl.focus();
+    toast('일정을 추가했어요', 'ok');
+  } catch (err) {
+    toast('추가 실패: ' + describeError(err), 'err');
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function removeEvent(id) {
+  const ev = state.events.find((x) => x.id === id);
+  if (!ev) return;
+  if (!window.confirm(`"${ev.title}" 일정을 삭제할까요?`)) return;
+  try { await state.backend.deleteEvent(id); toast('일정을 삭제했어요'); }
+  catch (e) { toast('삭제 실패: ' + describeError(e), 'err'); }
+}
+
 function tellAgent(agentId) {
   const person = PEOPLE[agentId];
   $('#msgTarget').value = agentId;
@@ -1369,6 +1558,13 @@ function bindUI() {
     input.placeholder = v === 'all'
       ? '지시나 메시지를 입력하세요 (Enter 전송 · Shift+Enter 줄바꿈)'
       : `${PEOPLE[v].name}에게 지시할 내용을 입력하세요`;
+  });
+
+  // 공유 일정
+  $('#eventForm').addEventListener('submit', addEvent);
+  $('#eventList').addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-act="del-event"]');
+    if (btn) removeEvent(btn.dataset.id);
   });
 
   // 태스크 보드
@@ -1486,7 +1682,17 @@ function bindUI() {
 /* ------------------------------- 부팅 ------------------------------- */
 
 function tick() {
-  $('#clock').textContent = clockNow();
+  const now = new Date();
+  $('#clock').textContent = clockNow(now);
+
+  // 자정을 넘기면 D-day 배지와 날짜 기본값을 새로 계산한다.
+  const today = dayStr(now);
+  if (state.eventDay !== today) {
+    state.eventDay = today;
+    const dateEl = $('#eventDate');
+    if (dateEl && !dateEl.value) dateEl.value = today;
+    if (state.backend && !state.locked) renderEvents();
+  }
 }
 
 function refreshTimes() {
@@ -1500,6 +1706,7 @@ function refreshTimes() {
 async function boot() {
   applyTheme(localStorage.getItem(LS_THEME) || 'dark');
   bindUI();
+  $('#eventDate').value = dayStr();
 
   // 기기 PIN 잠금 상태 읽기
   state.pinEnabled = !!readPinHash();
