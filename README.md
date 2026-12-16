@@ -190,8 +190,11 @@ python3 -m http.server 8000
 
 (`file://`로 열면 ES 모듈이 막히므로 위처럼 간단한 서버로 열어 주세요.)
 
-> 화면 파일을 고친 뒤에는 `index.html`에서 `styles.css?v=2`, `app.js?v=2` 의 숫자를 올려 주세요.
+> 화면 파일을 고친 뒤에는 `index.html`에서 `styles.css?v=3`, `app.js?v=3` 의 숫자를 올려 주세요.
 > GitHub Pages가 파일을 10분간 캐시하기 때문에, 숫자를 올려야 방문자가 바로 새 화면을 봅니다.
+
+> `config.js`에는 본인 Google 계정(`dolmeng21@gmail.com`)이 허용 이메일로 미리 들어 있습니다.
+> 다른 계정을 쓰신다면 ⚙️ 설정에서 바꾸면 됩니다(잠금 화면의 ⚙️ 버튼으로도 열 수 있습니다).
 
 ## 🧭 참고
 

@@ -20,8 +20,8 @@ window.AI_OFFICE_CONFIG = {
   officeId: 'default',
 
   // 로그인 잠금: 여기 적은 Google 계정만 오피스를 열 수 있습니다.
-  // 비워 두면 잠금이 꺼집니다. (예: ['dolmeng21@gmail.com'])
-  allowedEmails: [],
+  // (예: ['dolmeng21@gmail.com']) 비워 두면 잠금이 꺼집니다.
+  allowedEmails: ['dolmeng21@gmail.com'],
 
   // null 이면 데모 모드(로컬)로 시작합니다.
   firebaseConfig: null,
