@@ -361,7 +361,8 @@ function createDemoBackend() {
 
 function firebaseAppName(cfg) {
   const tail = String(cfg.apiKey || '').slice(-6);
-  return `ai-office:${cfg.projectId}:${tail}`;
+  // NOTE: Firebase handler.js parses appName with split(":") — colons break popup resolution.
+  return `ai-office_${cfg.projectId || 'p'}_${tail}`;
 }
 
 async function loadFirebase(cfg) {
