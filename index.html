@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="ko" data-theme="dark">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#080b10" />
+<title>AI 오피스 · 피클 · 뮤즈 · 듀엣</title>
+<meta name="description" content="피클·뮤즈·듀엣이 함께 일하는 AI 공동 사무실. Firebase 실시간 연동 지원." />
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='88'>🏢</text></svg>" />
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
+<link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+
+<div class="app">
+
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark">🏢</div>
+      <div class="brand-text">
+        <h1>AI OFFICE</h1>
+        <p>피클 · 뮤즈 · 듀엣</p>
+      </div>
+    </div>
+
+    <div class="topbar-right">
+      <div class="badge" id="connBadge" data-state="demo" title="연결 상태">
+        <span class="dot" aria-hidden="true"></span>
+        <span id="connText">데모 모드 (로컬)</span>
+      </div>
+      <div class="clock" id="clock">--</div>
+      <button class="icon-btn" id="themeBtn" title="라이트/다크 전환" aria-label="테마 전환">🌙</button>
+      <button class="btn btn-primary" id="settingsBtn">⚙️ Firebase 연결</button>
+    </div>
+  </header>
+
+  <div class="banner" id="banner" hidden>
+    <span id="bannerText"></span>
+    <button class="banner-x" id="bannerClose" aria-label="닫기">✕</button>
+  </div>
+
+  <main>
+    <section class="stats" aria-label="오피스 현황">
+      <div class="stat">
+        <span class="stat-ico">💻</span>
+        <div><b id="statWorking">0</b><span>작업 중인 AI</span></div>
+      </div>
+      <div class="stat">
+        <span class="stat-ico">🚀</span>
+        <div><b id="statDoing">0</b><span>진행 중 작업</span></div>
+      </div>
+      <div class="stat">
+        <span class="stat-ico">✅</span>
+        <div><b id="statDone">0</b><span>완료한 작업</span></div>
+      </div>
+      <div class="stat">
+        <span class="stat-ico">💬</span>
+        <div><b id="statToday">0</b><span>오늘 대화</span></div>
+      </div>
+    </section>
+
+    <section class="floor">
+      <div class="section-head">
+        <div>
+          <h2>오피스 플로어</h2>
+          <p class="hint">AI의 상태를 눌러 바로 바꿀 수 있어요. 카드 내용은 실시간으로 모두에게 반영됩니다.</p>
+        </div>
+      </div>
+      <div class="agents" id="agents"></div>
+    </section>
+
+    <div class="columns">
+
+      <section class="panel feed-panel">
+        <div class="panel-head">
+          <h2>오피스 피드</h2>
+          <span class="pill" id="msgCount">0</span>
+        </div>
+        <div class="feed" id="feed"></div>
+        <form class="composer" id="composer" autocomplete="off">
+          <select id="msgTarget" class="select" aria-label="받는 사람">
+            <option value="all">전체에게</option>
+            <option value="pickle">피클에게</option>
+            <option value="muse">뮤즈에게</option>
+            <option value="duet">듀엣에게</option>
+          </select>
+          <textarea id="msgInput" rows="1" placeholder="지시나 메시지를 입력하세요 (Enter 전송 · Shift+Enter 줄바꿈)"></textarea>
+          <button type="submit" class="btn btn-primary send" id="sendBtn">보내기</button>
+        </form>
+      </section>
+
+      <section class="panel board-panel">
+        <div class="panel-head">
+          <h2>공유 태스크 보드</h2>
+          <span class="pill" id="taskCount">0</span>
+        </div>
+        <form class="task-form" id="taskForm" autocomplete="off">
+          <input id="taskTitle" type="text" placeholder="새 작업을 입력하세요" maxlength="120" />
+          <select id="taskAssignee" class="select" aria-label="담당">
+            <option value="pickle">피클</option>
+            <option value="muse">뮤즈</option>
+            <option value="duet">듀엣</option>
+            <option value="all">전체</option>
+          </select>
+          <button type="submit" class="btn btn-primary">추가</button>
+        </form>
+        <div class="board" id="board"></div>
+      </section>
+
+    </div>
+  </main>
+
+  <footer class="foot">
+    <span>🏢 AI OFFICE — 피클 · 뮤즈 · 듀엣</span>
+    <span class="foot-links">
+      <button class="link" id="guideBtn">Firebase 연결 방법</button>
+      <a class="link" href="./README.md" target="_blank" rel="noopener">README</a>
+    </span>
+  </footer>
+</div>
+
+<!-- ⚙️ Firebase 설정 모달 -->
+<div class="modal-backdrop" id="settingsModal" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+    <header class="modal-head">
+      <h2 id="settingsTitle">⚙️ Firebase 연결</h2>
+      <button class="icon-btn" id="closeSettings" aria-label="닫기">✕</button>
+    </header>
+
+    <div class="modal-body">
+
+      <div class="status-box" id="modalStatus"></div>
+
+      <label class="field">
+        <span class="field-label">1️⃣ <b>firebaseConfig</b> 붙여넣기</span>
+        <textarea id="cfgInput" spellcheck="false" rows="7" placeholder='{
+  "apiKey": "AIzaSy...",
+  "authDomain": "my-office.firebaseapp.com",
+  "projectId": "my-office",
+  "storageBucket": "my-office.appspot.com",
+  "messagingSenderId": "1234567890",
+  "appId": "1:1234567890:web:abcdef123456"
+}'></textarea>
+        <small class="field-hint">Firebase 콘솔 → 프로젝트 설정(⚙️) → 내 앱 → 웹 앱의 <code>firebaseConfig</code>를 통째로 붙여넣으면 됩니다. 따옴표 없는 형태(<code>apiKey: "..."</code>)도 인식합니다.</small>
+      </label>
+
+      <div class="field-row">
+        <label class="field small">
+          <span class="field-label">오피스 ID</span>
+          <input id="officeIdInput" type="text" value="default" maxlength="40" />
+          <small class="field-hint">뮤즈·듀엣과 반드시 같은 값을 쓰세요.</small>
+        </label>
+      </div>
+
+      <div class="btn-row">
+        <button class="btn" id="testBtn">연결 테스트</button>
+        <button class="btn btn-primary" id="saveBtn">저장하고 연결</button>
+        <button class="btn btn-ghost" id="disconnectBtn">데모 모드로</button>
+      </div>
+
+      <p class="inline-result" id="testResult" hidden></p>
+
+      <details class="acc" open>
+        <summary>🔒 Firestore 보안 규칙 (그대로 붙여넣기)</summary>
+        <pre id="rulesPre" class="code"></pre>
+        <button class="btn btn-sm" data-copy="rulesPre">복사</button>
+      </details>
+
+      <details class="acc">
+        <summary>🎵 뮤즈·듀엣에게 전달할 스키마 / 프롬프트</summary>
+        <pre id="schemaPre" class="code"></pre>
+        <button class="btn btn-sm" data-copy="schemaPre">복사</button>
+      </details>
+
+      <details class="acc">
+        <summary>🧹 데모 데이터</summary>
+        <p class="tiny">로컬 저장소에 있는 데모 데이터를 처음 상태로 되돌립니다.</p>
+        <button class="btn btn-sm danger" id="resetDemoBtn">데모 데이터 초기화</button>
+      </details>
+
+    </div>
+  </div>
+</div>
+
+<div class="toasts" id="toasts" aria-live="polite"></div>
+
+<noscript>
+  <div style="padding:24px;text-align:center">이 페이지는 자바스크립트가 필요합니다.</div>
+</noscript>
+
+<script src="./config.js"></script>
+<script type="module" src="./app.js"></script>
+</body>
+</html>

@@ -1,0 +1,24 @@
+/* ============================================================
+   AI 오피스 — 설정 파일
+   ------------------------------------------------------------
+   페이지 안의 ⚙️ Firebase 연결 버튼에서 붙여넣는 것이 가장 간편합니다.
+   여기에 미리 적어 두면, 처음 방문하는 기기에서도 자동으로 실시간 모드로 뜹니다.
+
+   firebaseConfig 예시:
+   firebaseConfig: {
+     apiKey: "AIzaSy...",
+     authDomain: "my-office.firebaseapp.com",
+     projectId: "my-office",
+     storageBucket: "my-office.appspot.com",
+     messagingSenderId: "1234567890",
+     appId: "1:1234567890:web:abcdef123456"
+   }
+   ============================================================ */
+
+window.AI_OFFICE_CONFIG = {
+  // 뮤즈·듀엣과 반드시 같은 값을 씁니다. (Firestore 경로: office/{officeId}/...)
+  officeId: 'default',
+
+  // null 이면 데모 모드(로컬)로 시작합니다.
+  firebaseConfig: null,
+};
