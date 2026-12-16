@@ -24,5 +24,12 @@ window.AI_OFFICE_CONFIG = {
   allowedEmails: ['dolmeng21@gmail.com'],
 
   // null 이면 데모 모드(로컬)로 시작합니다.
-  firebaseConfig: null,
+  firebaseConfig: {
+    apiKey: "AIzaSyCwIMbpetxRzkoPfkhAmzAMFY6a4m6J-a4",
+    authDomain: "pickle-ai-office-4f0b9.firebaseapp.com",
+    projectId: "pickle-ai-office-4f0b9",
+    storageBucket: "pickle-ai-office-4f0b9.firebasestorage.app",
+    messagingSenderId: "401034770609",
+    appId: "1:401034770609:web:61b3ebb3d7cb04a46d0a90",
+  },
 };
