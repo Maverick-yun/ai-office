@@ -156,6 +156,9 @@ python3 -m http.server 8000
 
 (`file://`로 열면 ES 모듈이 막히므로 위처럼 간단한 서버로 열어 주세요.)
 
+> 화면 파일을 고친 뒤에는 `index.html`에서 `styles.css?v=1`, `app.js?v=1` 의 숫자를 올려 주세요.
+> GitHub Pages가 파일을 10분간 캐시하기 때문에, 숫자를 올려야 방문자가 바로 새 화면을 봅니다.
+
 ## 🧭 참고
 
 - Firebase SDK는 `firebaseConfig`가 있을 때만 `gstatic.com`에서 동적 import 합니다. 데모 모드에서는 네트워크 요청이 없습니다.
