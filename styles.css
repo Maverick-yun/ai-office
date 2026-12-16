@@ -1030,6 +1030,9 @@ html[data-theme="light"] .dday[data-kind="soon"] { color: #15803d; }
   gap: 14px;
 }
 
+/* iOS Safari: flex 자식들이 shrink 되어 <details> 섹션이 0높이로 찌그러지는 문제 방지 */
+.modal-body > * { flex-shrink: 0; }
+
 .status-box {
   display: flex;
   align-items: center;
@@ -1089,6 +1092,7 @@ html[data-theme="light"] .dday[data-kind="soon"] { color: #15803d; }
 .inline-result.err { color: #fca5a5; background: rgba(248,113,113,.1); border: 1px solid rgba(248,113,113,.3); }
 
 .acc {
+  flex-shrink: 0;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--panel);
