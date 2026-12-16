@@ -49,6 +49,18 @@ const linkify = (s) =>
 const uid = () =>
   (crypto.randomUUID ? crypto.randomUUID() : 'x' + Math.random().toString(36).slice(2) + Date.now().toString(36));
 
+/** 응답이 없을 때 화면이 멈춘 것처럼 보이지 않도록 시간 제한을 건다. */
+function withTimeout(promise, ms, message) {
+  return Promise.race([
+    promise,
+    new Promise((_, reject) => setTimeout(() => {
+      const e = new Error(message || 'timeout');
+      e.code = 'timeout';
+      reject(e);
+    }, ms)),
+  ]);
+}
+
 /** Firestore Timestamp / ISO 문자열 / 숫자를 모두 epoch ms 로 바꿔 준다. */
 function toMs(v) {
   if (v == null) return 0;
@@ -420,6 +432,12 @@ function describeError(err) {
   if (String(code).includes('invalid-argument') || String(msg).includes('projectId')) {
     return `설정값이 올바르지 않습니다. ${msg}`;
   }
+  if (String(code) === 'timeout' || String(msg) === 'timeout') {
+    return '12초 안에 응답이 없습니다. projectId가 정확한지, Firebase 콘솔에서 Firestore Database를 실제로 만들었는지 확인해 주세요.';
+  }
+  if (String(msg).includes('API key') || String(code).includes('invalid-api-key')) {
+    return 'API 키가 거부되었습니다. firebaseConfig를 다시 복사해 주세요.';
+  }
   return msg;
 }
 
@@ -494,6 +512,7 @@ function renderAgents() {
 
 function renderFeed() {
   const feed = $('#feed');
+  const firstRender = feed.dataset.rendered !== '1';
   const atBottom = feed.scrollHeight - feed.scrollTop - feed.clientHeight < 90;
 
   if (!state.messages.length) {
@@ -526,7 +545,8 @@ function renderFeed() {
       </div>`;
   }
   feed.innerHTML = html;
-  if (atBottom) feed.scrollTop = feed.scrollHeight;
+  if (firstRender || atBottom) feed.scrollTop = feed.scrollHeight;
+  feed.dataset.rendered = '1';
 }
 
 function taskCard(t, colId) {
@@ -1006,7 +1026,7 @@ function bindUI() {
     const label = btn.textContent;
     btn.textContent = '확인 중…';
     try {
-      const r = await testFirebase(cfg, officeId);
+      const r = await withTimeout(testFirebase(cfg, officeId), 12000, 'timeout');
       showTest(`✅ 연결 성공! 프로젝트 ${cfg.projectId} · 오피스 ${officeId} · 에이전트 문서 ${r.count}개 확인`, true);
     } catch (err) {
       showTest('❌ ' + describeError(err), false);
