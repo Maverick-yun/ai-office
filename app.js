@@ -809,7 +809,22 @@ function updateLock() {
   }
 
   if (!locked) showLockError('');
+
+  // 잠금 상태에서는 "연결됨" 보다는 "로그인 필요"가 사실에 가깝다.
+  if (authLocked) setBadge('pending', '로그인 필요');
+  else if (!locked) updateConnBadge();
+
   renderModalStatus();
+}
+
+/** 잠글 때는 화면에 남아 있는 내용도 지운다. */
+function clearOfficeView() {
+  state.agents = {};
+  state.messages = [];
+  state.tasks = [];
+  const feed = $('#feed');
+  if (feed) delete feed.dataset.rendered;
+  renderAll();
 }
 
 /* ------------------------------ 백엔드 연결 ------------------------------ */
@@ -939,6 +954,7 @@ function applyGate() {
   const be = state.backend;
   updateLock();
   updateUserChip();
+  if (state.locked) clearOfficeView();
   if (!be) return;
   if (!state.locked) {
     if (!be.started) be.start();
