@@ -447,10 +447,14 @@ html[data-theme="light"] .msg[data-from="gemi"] .msg-meta .to {
 .agent-id p {
   margin: 1px 0 0;
   font-size: 11.5px;
+  line-height: 1.4;
   color: var(--muted);
-  white-space: nowrap;
+  /* 카드가 5장으로 나뉘면 '메타 · 크리에이티브 · 콘텐츠' 같은 역할이 길어서 두 줄까지 보여 준다. */
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  white-space: normal;
   overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .status-pill {
