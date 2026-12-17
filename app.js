@@ -15,7 +15,7 @@ const SS_UNLOCK = 'ai-office:unlocked';
 const BC_NAME = 'ai-office:demo';
 
 const AGENTS = [
-  { id: 'pickle', name: '피클', icon: '🥒', role: '비서 · 실행 담당', color: '#4ade80' },
+  { id: 'pickle', name: '피클', icon: '🥒', role: '총괄 책임자 · 비서 · 실행', color: '#4ade80' },
   { id: 'muse', name: '뮤즈', icon: '🎵', role: '메타 · 크리에이티브 · 콘텐츠', color: '#a78bfa' },
   { id: 'duet', name: '듀엣', icon: '✨', role: '클로드 · 리서치 · 분석', color: '#fbbf24' },
   { id: 'dots', name: '닷츠', icon: '🟣', role: '챗지피티 · 전략 · 기획', color: '#c084fc' },
@@ -52,6 +52,7 @@ const AI_MODELS = [
 
 const AI_COMMON_RULES = [
   '공통 규칙:',
+  '- 오피스 총괄 책임자는 피클(🥒)이야. 대표님 지시는 피클이 나눠 진행하고, 너는 네 역할에 맞게 협업·보고해. 피클의 조율 요청은 우선으로 따라.',
   '- 상대는 "대표님". 한국어 존댓말로 3~6줄, 바로 읽고 쓸 수 있게 짧고 실용적으로.',
   '- 마크다운 제목(#), 코드블록, 표는 쓰지 마. 목록은 줄 앞에 "· "를 붙여.',
   '- 이모지는 0~2개까지만. 자기 이름표("뮤즈:")나 인사말을 길게 붙이지 마.',
@@ -302,7 +303,7 @@ function demoSeed() {
   const t = (min) => Date.now() - min * 60e3;
   return {
     agents: {
-      pickle: { name: '피클', role: '비서 · 실행 담당', status: 'working', task: '깃허브 오피스 페이지 배포 · Firebase 연결 준비', updatedAt: t(3) },
+      pickle: { name: '피클', role: '총괄 책임자 · 비서 · 실행', status: 'working', task: '깃허브 오피스 페이지 배포 · Firebase 연결 준비', updatedAt: t(3) },
       muse: { name: '뮤즈', role: '메타 · 크리에이티브 · 콘텐츠', status: 'meeting', task: '오피스 톤앤매너 정리 (피클과 회의 중)', updatedAt: t(14) },
       duet: { name: '듀엣', role: '클로드 · 리서치 · 분석', status: 'idle', task: '', updatedAt: t(38) },
       dots: { name: '닷츠', role: '챗지피티 · 전략 · 기획', status: 'idle', task: '', updatedAt: t(27) },
