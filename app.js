@@ -285,6 +285,7 @@ const state = {
     model: AI_DEFAULT_MODEL,
     enabled: true,
     busy: 0,
+    current: [],
     remoteAt: 0,
   },
 };
@@ -1749,8 +1750,11 @@ function renderAiBusy() {
   const el = $('#aiHint');
   if (!el) return;
   if (state.ai.busy > 0) {
+    const names = (state.ai.current && state.ai.current.length)
+      ? state.ai.current
+      : ['뮤즈', '듀엣', '닷츠', '제미나이'];
     el.hidden = false;
-    el.textContent = '··· 뮤즈 · 듀엣 · 닷츠 · 제미나이가 답변을 쓰고 있어요';
+    el.textContent = `··· ${names.join(' · ')} 답변 작성 중`;
   } else {
     el.hidden = true;
     el.textContent = '';
@@ -1809,6 +1813,7 @@ async function runAutoReply(msg) {
   if (!already) tail.push({ from: 'user', to: msg.to, text: msg.text, createdAt: msg.createdAt || Date.now() });
 
   state.ai.busy += 1;
+  state.ai.current = targets.map((id) => (PEOPLE[id] || { name: id }).name);
   renderAiBusy();
   try {
     for (let i = 0; i < targets.length; i++) {
@@ -1818,6 +1823,7 @@ async function runAutoReply(msg) {
     }
   } finally {
     state.ai.busy = Math.max(0, state.ai.busy - 1);
+    state.ai.current = [];
     renderAiBusy();
   }
 }
