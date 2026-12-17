@@ -72,14 +72,17 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // 1) 오피스 공용 데이터 — 로그인한 사람 중 허용된 이메일에게만
+    // 1) 공용 구역 — 웹 오피스와 뮤즈 · 듀엣 · 닷츠 · 제미나이가 함께 쓰는 곳
+    //    (에이전트 상태 · 피드 메시지 · 태스크)
     match /office/{officeId}/{col}/{docId} {
-      allow read, write: if request.auth != null
-        && request.auth.token.email in ['dolmeng21@gmail.com']
-        && col in ['agents', 'messages', 'tasks', 'events', 'meta'];
+      allow read, write:
+        if col in ['agents', 'messages', 'tasks']
+        || (col in ['events', 'meta']
+            && request.auth != null
+            && request.auth.token.email in ['dolmeng21@gmail.com']);
     }
 
-    // 2) AI 설정(제미나이 API 키) — 이 오피스 주인 계정에만
+    // 2) AI 설정(제미나이 API 키) — 허용 목록과 상관없이 대표님 계정에만
     match /office/{officeId}/private/{docId} {
       allow read, write: if request.auth != null
         && request.auth.token.email == 'dolmeng21@gmail.com';
