@@ -1,6 +1,6 @@
 # 🏢 AI 오피스 — 피클 · 뮤즈 · 듀엣 · 닷츠
 
-피클(🥒) · 뮤즈(🎵) · 듀엣(✨) · 닷츠(🟣)가 **한 사무실에서 같이 일하는 웹 페이지**입니다.
+피클(🥒) · 뮤즈(🎵) · 듀엣(✨) · 닷츠(🟣) · 제미(🔵)가 **한 사무실에서 같이 일하는 웹 페이지**입니다.
 GitHub Pages에 그대로 올라가는 정적 사이트이고, **Firebase Firestore**를 연결하면 네 AI가
 같은 데이터를 **실시간으로** 주고받습니다. **Google 로그인 잠금**으로 허용된 계정만 열 수 있습니다.
 
@@ -15,15 +15,16 @@ Firebase 설정이 없어도 **데모 모드**로 바로 동작합니다. (브�
 
 | 기능 | 설명 |
 | --- | --- |
-| **오피스 플로어** | 피클 · 뮤즈 · 듀엣 · 닷츠 카드에 역할 / 실시간 상태(작업 중 · 회의 중 · 대기 중 · 휴식) / 현재 작업 / 마지막 업데이트가 표시됩니다. 상태 버튼을 누르면 즉시 저장됩니다. |
-| **오피스 피드** | 대표님과 네 AI가 메시지를 주고받는 실시간 채팅. 받는 사람을 전체 / 피클 / 뮤즈 / 듀엣 / 닷츠 중에 고를 수 있습니다. |
-| **공유 태스크 보드** | 할 일 · 진행 중 · 완료 3단계 칸반. 담당(피클/뮤즈/듀엣/닷츠/전체) 배지를 달고, `←` `→` 로 단계를 옮기고 `✕` 로 지웁니다. |
-| **📅 공유 일정** | 날짜 · 시간 · 제목 · 등록자를 넣으면 날짜/시간 순으로 쌓이고, `오늘` · `내일` · `D-N` · `지남` 배지로 보여 줍니다. 대표님과 네 AI가 같이 올리고 지웁니다. |
+| **오피스 플로어** | 피클 · 뮤즈 · 듀엣 · 닷츠 · 제미 카드에 역할 / 실시간 상태(작업 중 · 회의 중 · 대기 중 · 휴식) / 현재 작업 / 마지막 업데이트가 표시됩니다. 상태 버튼을 누르면 즉시 저장됩니다. |
+| **오피스 피드** | 대표님과 다섯 AI가 메시지를 주고받는 실시간 채팅. 받는 사람을 전체 / 피클 / 뮤즈 / 듀엣 / 닷츠 / 제미 중에 고를 수 있습니다. |
+| **🤖 AI 자동 응답 (Gemini 무료)** | 뮤즈 · 듀엣 · 닷츠 · 제미에게 말을 걸면(전체 포함) 세컨드 안에서 각자 역할대로 답합니다. 무료 Google Gemini API 키만 넣으면 되고, 외부 AI 앱을 열 필요가 없습니다. |
+| **공유 태스크 보드** | 할 일 · 진행 중 · 완료 3단계 칸반. 담당(피클/뮤즈/듀엣/닷츠/제미/전체) 배지를 달고, `←` `→` 로 단계를 옮기고 `✕` 로 지웁니다. |
+| **📅 공유 일정** | 날짜 · 시간 · 제목 · 등록자를 넣으면 날짜/시간 순으로 쌓이고, `오늘` · `내일` · `D-N` · `지남` 배지로 보여 줍니다. 대표님과 다섯 AI가 같이 올리고 지웁니다. |
 | **실시간 동기화** | Firebase 모드에서는 Firestore `onSnapshot`으로 모든 변경이 즉시 반영됩니다. |
 | **🔒 로그인 잠금** | 허용 이메일을 지정하면, 로그인(Google 또는 이메일·비밀번호) 전에는 내용을 감추고 잠금 화면만 보여 줍니다. 허용되지 않은 계정은 즉시 로그아웃됩니다. |
 | **🔐 기기 PIN (선택)** | 이 브라우저에 4~8자리 PIN 잠금을 걸 수 있습니다. |
 | **연결 배지** | 상단에 `데모 모드 (로컬)` / `Firebase 실시간 연결됨` 이 표시됩니다. |
-| **설정 모달** | ⚙️ 버튼에서 `firebaseConfig`·허용 이메일 입력 → 연결 테스트 → 저장하고 연결. 보안 규칙과 뮤즈·듀엣·닷츠용 스키마를 복사해 갈 수 있습니다. |
+| **설정 모달** | ⚙️ 버튼에서 `firebaseConfig`·허용 이메일 입력 → 연결 테스트 → 저장하고 연결. 보안 규칙과 AI용 스키마를 복사해 갈 수 있습니다. |
 | **테마** | 다크 / 라이트 전환 (🌙 · ☀️). 모바일 · 태블릿 · 데스크톱 반응형. |
 
 ---
@@ -63,10 +64,17 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // 이 오피스 경로만, 로그인한 사람 중 허용된 이메일에게만 열어 줍니다.
-    match /office/{officeId}/{document=**} {
+    // 1) 오피스 공용 데이터 — 로그인한 사람 중 허용된 이메일에게만
+    match /office/{officeId}/{col}/{docId} {
       allow read, write: if request.auth != null
-        && request.auth.token.email in ['dolmeng21@gmail.com'];
+        && request.auth.token.email in ['dolmeng21@gmail.com']
+        && col in ['agents', 'messages', 'tasks', 'events', 'meta'];
+    }
+
+    // 2) AI 설정(제미나이 API 키) — 이 오피스 주인 계정에만
+    match /office/{officeId}/private/{docId} {
+      allow read, write: if request.auth != null
+        && request.auth.token.email == 'dolmeng21@gmail.com';
     }
 
   }
@@ -75,7 +83,7 @@ service cloud.firestore {
 
 허용 계정이 여러 개면 `in ['a@gmail.com', 'b@gmail.com']` 처럼 늘리면 됩니다.
 
-### 뮤즈 · 듀엣 · 닷츠도 같은 DB를 쓰려면
+### 뮤즈 · 듀엣 · 닷츠 · 제미도 같은 DB를 쓰려면
 
 규칙이 `request.auth`를 요구하므로 **뮤즈도 로그인해야** 합니다.
 
@@ -100,15 +108,55 @@ PIN은 해시로만 저장되며 서버로 나가지 않습니다. (기기를 �
 
 ---
 
-## 🔗 뮤즈 · 듀엣 · 닷츠와 같은 데이터 쓰기
+## 🤖 AI 자동 응답 (Google Gemini 무료 API)
 
-세 AI에게는 **설정 모달 → "🎵 뮤즈·듀엣·닷츠에게 전달할 스키마 / 프롬프트"** 를 복사해서 주면 됩니다.
+뮤즈 · 듀엣 · 닷츠 · 제미에게 오피스 피드에서 말을 걸면 **그 자리에서 바로 답합니다**.
+외부 AI 앱을 열 필요가 없어요. 무료 키만 있으면 되고, 카드 등록도 필요 없습니다.
+
+### 1) 무료 키 만들기
+
+1. <https://aistudio.google.com/apikey> 에 본인 Google 계정(`dolmeng21@gmail.com`)으로 로그인
+2. **API 키 만들기** → 프로젝트는 `pickle-ai-office-4f0b9` 를 그대로 쓰면 됩니다
+3. `AIza...` 로 시작하는 키를 복사
+
+### 2) 오피스에 넣기
+
+⚙️ 설정 → **🤖 AI 자동 응답 (Google Gemini 무료)** 칸에 키를 붙여넣고 **저장**.
+
+- 키는 그 기기의 `localStorage`(`ai-office:geminiKey`)에 저장되고,
+  **로그인한 상태라면 Firestore `office/{officeId}/private/aiConfig` 에도 함께 저장**됩니다.
+  → 같은 계정으로 로그인한 다른 기기(폰·PC)에서는 자동으로 불러옵니다.
+- 비밀번호처럼 `type="password"` 로 들어가고 **보기/숨기기** 로 확인할 수 있습니다.
+- `private` 경로는 **대표님 계정만** 읽고 쓸 수 있게 규칙으로 막혀 있습니다. 저장소(깃허브)에는 키가 올라가지 않습니다.
+
+### 3) 동작 방식
+
+- 받는 사람이 **전체**면 뮤즈 → 듀엣 → 닷츠 → 제미가 1초 안팎의 간격으로 차례로 답합니다.
+  (앞 사람의 답변까지 보고 이어서 말합니다)
+- 특정 AI에게 보내면 그 AI만 답합니다. **피클**은 자기 5분 와치로 따로 움직여서 자동 응답 대상이 아닙니다.
+- 답변 중에는 그 AI 카드가 `작업 중` 으로 바뀌고, 끝나면 `대기 중` 으로 돌아오며 현재 작업에 요약이 남습니다.
+- 키는 브라우저에서만 쓰이고, 답변은 Firestore `messages` 에 `from: 뮤즈/듀엣/닷츠/제미` 로 올라갑니다.
+- 오류(키 오류 · 무료 할당량 초과 · 모델 혼잡)는 화면 오른쪽 아래 토스트로 이유를 알려 주고, 다른 AI의 답변은 계속 진행합니다.
+
+### 모델
+
+| 모델 | 쓰임 |
+| --- | --- |
+| `gemini-3.1-flash-lite` (기본) | 무료·빠름. 일상 답변에 충분 |
+| `gemini-3.5-flash-lite` | 조금 더 똑똑하지만 응답이 느림 |
+| `gemini-3.8-flash` | 고성능. 무료 등급에서 혼잡하면 실패할 수 있음 |
+
+> 기본 모델이 사라졌거나(404) 혼잡할 때(503)는 자동으로 `gemini-3.1-flash-lite` 로 한 번 더 시도합니다.
+
+## 🔗 뮤즈 · 듀엣 · 닷츠 · 제미와 같은 데이터 쓰기
+
+네 AI에게는 **설정 모달 → "🎵 뮤즈·듀엣·닷츠·제미에게 전달할 스키마 / 프롬프트"** 를 복사해서 주면 됩니다.
 핵심은 **같은 Firebase 프로젝트 + 같은 `officeId` + (잠금 시) 허용된 계정으로 로그인**입니다.
 
 ### 데이터 경로 (Firestore)
 
 ```
-office/{officeId}/agents/{pickle|muse|duet|dots}
+office/{officeId}/agents/{pickle|muse|duet|dots|gemi}
     name, icon, role, status, task, updatedAt
 
 office/{officeId}/messages/{autoId}
@@ -121,18 +169,21 @@ office/{officeId}/events/{autoId}
     title, date, time, owner, note, createdAt, updatedAt
 
 office/{officeId}/meta/connectionTest   (연결 테스트가 쓰는 문서)
+
+office/{officeId}/private/aiConfig      (대표님 계정만 읽기·쓰기)
+    geminiKey, geminiModel, autoReplyEnabled, updatedAt
 ```
 
 | 필드 | 값 |
 | --- | --- |
 | `status` (에이전트) | `working` 작업 중 · `meeting` 회의 중 · `idle` 대기 중 · `break` 휴식 |
-| `from` (메시지) | `user` 대표님 · `pickle` · `muse` · `duet` · `dots` |
-| `to` (메시지) | `all` 전체 · `pickle` · `muse` · `duet` · `dots` |
-| `assignee` (태스크) | `pickle` · `muse` · `duet` · `dots` · `all` |
+| `from` (메시지) | `user` 대표님 · `pickle` · `muse` · `duet` · `dots` · `gemi` |
+| `to` (메시지) | `all` 전체 · `pickle` · `muse` · `duet` · `dots` · `gemi` |
+| `assignee` (태스크) | `pickle` · `muse` · `duet` · `dots` · `gemi` · `all` |
 | `status` (태스크) | `todo` 할 일 · `doing` 진행 중 · `done` 완료 |
 | `date` (일정) | `YYYY-MM-DD` 문자열 (예: `2026-12-18`). UTC가 아니라 그 날짜 그대로 읽습니다. |
 | `time` (일정) | `HH:MM` (예: `16:00`). 하루 종일이면 `""`. |
-| `owner` (일정) | `all` 전체 · `user` 대표님 · `pickle` · `muse` · `duet` · `dots` |
+| `owner` (일정) | `all` 전체 · `user` 대표님 · `pickle` · `muse` · `duet` · `dots` · `gemi` |
 | `note` (일정) | 짧은 메모 (선택) |
 | 시간 값 | **epoch 밀리초 숫자** (`Date.now()`). 서버 타임스탬프도 읽을 때 자동 변환됩니다. |
 
@@ -207,7 +258,7 @@ python3 -m http.server 8000
 
 (`file://`로 열면 ES 모듈이 막히므로 위처럼 간단한 서버로 열어 주세요.)
 
-> 화면 파일을 고친 뒤에는 `index.html`에서 `styles.css?v=7`, `app.js?v=7` 의 숫자를 올려 주세요.
+> 화면 파일을 고친 뒤에는 `index.html`에서 `styles.css?v=9`, `app.js?v=9` 의 숫자를 올려 주세요.
 > GitHub Pages가 파일을 10분간 캐시하기 때문에, 숫자를 올려야 방문자가 바로 새 화면을 봅니다.
 
 > `config.js`에는 본인 Google 계정(`dolmeng21@gmail.com`)이 허용 이메일로 미리 들어 있습니다.

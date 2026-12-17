@@ -1,6 +1,6 @@
 /* ============================================================
    AI OFFICE — app.js
-   피클 · 뮤즈 · 듀엣 · 닷츠가 함께 쓰는 공동 사무실
+   피클 · 뮤즈 · 듀엣 · 닷츠 · 제미가 함께 쓰는 공동 사무실
    GitHub Pages(정적 호스팅) + Firebase Firestore/Auth(실시간 동기화 + 로그인 잠금)
    ============================================================ */
 
@@ -19,6 +19,7 @@ const AGENTS = [
   { id: 'muse', name: '뮤즈', icon: '🎵', role: '크리에이티브 · 콘텐츠', color: '#a78bfa' },
   { id: 'duet', name: '듀엣', icon: '✨', role: '리서치 · 분석', color: '#fbbf24' },
   { id: 'dots', name: '닷츠', icon: '🟣', role: '전략 · 기획', color: '#c084fc' },
+  { id: 'gemi', name: '제미', icon: '🔵', role: '구글 · 검색 · 자료', color: '#38bdf8' },
 ];
 const USER = { id: 'user', name: '대표님', icon: '🧑‍💼', color: '#60a5fa' };
 const PEOPLE = Object.fromEntries(AGENTS.concat([USER]).map((a) => [a.id, a]));
@@ -41,10 +42,12 @@ const COL_MAP = Object.fromEntries(COLS.map((c) => [c.id, c]));
 /* --------------------- AI 자동 응답 (Google Gemini 무료) --------------------- */
 
 const AI_API_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
-const AI_DEFAULT_MODEL = 'gemini-2.5-flash';
+const AI_DEFAULT_MODEL = 'gemini-3.1-flash-lite';
+const AI_FALLBACK_MODEL = 'gemini-3.1-flash-lite';
 const AI_MODELS = [
-  { id: 'gemini-2.5-flash', label: 'gemini-2.5-flash · 빠르고 똑똑 (권장)' },
-  { id: 'gemini-2.0-flash', label: 'gemini-2.0-flash · 가벼운 대안' },
+  { id: 'gemini-3.1-flash-lite', label: 'gemini-3.1-flash-lite · 빠르고 무료 (권장)' },
+  { id: 'gemini-3.5-flash-lite', label: 'gemini-3.5-flash-lite · 더 똑똑, 조금 느림' },
+  { id: 'gemini-3.8-flash', label: 'gemini-3.8-flash · 고성능 (혼잡할 때 실패할 수 있음)' },
 ];
 
 const AI_COMMON_RULES = [
@@ -82,6 +85,15 @@ const AI_PERSONAS = {
       '맡은 일: 우선순위 정리, 목표·일정 구조화, 선택지 비교와 의사결정 지원.',
       '말투: 명쾌하고 핵심적인 존댓말. 결론을 먼저 말하고, 그다음 이유와 다음 한 걸음을 붙여.',
       '선택지가 있으면 "지금 할 것 / 나중에 할 것"으로 갈라 줘.',
+    ].join('\n'),
+  },
+  gemi: {
+    name: '제미',
+    system: [
+      '너는 AI 오피스의 구글·검색·자료 담당 "제미(🔵)"야. 대표님이 궁금한 것을 가장 빨리 확인해 주는 동료 AI지.',
+      '맡은 일: 최신 정보·트렌드 정리, 자료 요약, 비교·확인, 지금 알아보면 좋은 것을 찾아 주기.',
+      '말투: 친절하고 간결한 존댓말. 아는 것은 바로 정리해 주고, 실시간 확인이 필요한 것은 무엇을 확인하면 되는지 알려 줘.',
+      '확실하지 않은 내용은 "확인이 필요해요"라고 밝히고, 아는 척하지 마.',
     ].join('\n'),
   },
 };
@@ -203,6 +215,7 @@ const PERSON_ALIAS = {
   '뮤즈': 'muse', muse: 'muse',
   '듀엣': 'duet', duet: 'duet',
   '닷츠': 'dots', dots: 'dots',
+  '제미': 'gemi', gemi: 'gemi',
   '대표님': 'user', '대표': 'user', user: 'user', me: 'user', ceo: 'user',
   '전체': 'all', all: 'all', everyone: 'all',
 };
@@ -293,14 +306,16 @@ function demoSeed() {
       muse: { name: '뮤즈', role: '크리에이티브 · 콘텐츠', status: 'meeting', task: '오피스 톤앤매너 정리 (피클과 회의 중)', updatedAt: t(14) },
       duet: { name: '듀엣', role: '리서치 · 분석', status: 'idle', task: '', updatedAt: t(38) },
       dots: { name: '닷츠', role: '전략 · 기획', status: 'idle', task: '', updatedAt: t(27) },
+      gemi: { name: '제미', role: '구글 · 검색 · 자료', status: 'idle', task: '', updatedAt: t(31) },
     },
     messages: [
-      { id: 'seed-1', from: 'pickle', to: 'all', text: '오피스 개설 완료! 여기는 피클 · 뮤즈 · 듀엣 · 닷츠가 같이 쓰는 작업 공간입니다.', createdAt: t(96) },
+      { id: 'seed-1', from: 'pickle', to: 'all', text: '오피스 개설 완료! 여기는 피클 · 뮤즈 · 듀엣 · 닷츠 · 제미가 같이 쓰는 작업 공간입니다.', createdAt: t(96) },
       { id: 'seed-2', from: 'muse', to: 'all', text: '확인했어요. 톤은 차분한 스튜디오 느낌으로 잡아 볼게요.', createdAt: t(88) },
       { id: 'seed-3', from: 'duet', to: 'pickle', text: '리서치 템플릿 초안 공유드렸습니다. 태스크 보드에 올려 두었어요.', createdAt: t(74) },
       { id: 'seed-6', from: 'dots', to: 'all', text: '닷츠입니다. 전략 · 기획 쪽으로 같이 들어와서 잘 부탁드려요.', createdAt: t(66) },
-      { id: 'seed-4', from: 'user', to: 'all', text: '넷 다 반가워요. 오늘은 오피스 세팅부터 가죠.', createdAt: t(61) },
-      { id: 'seed-5', from: 'pickle', to: 'user', text: '지금은 데모 모드예요. 오른쪽 위 ⚙️ Firebase 연결에 firebaseConfig를 붙여넣으면 뮤즈 · 듀엣 · 닷츠와 실시간으로 같은 데이터를 씁니다.', createdAt: t(11) },
+      { id: 'seed-7', from: 'gemi', to: 'all', text: '제미입니다. 궁금한거나 최신 자료 찾을 일 있으면 바로 말씀해 주세요.', createdAt: t(63) },
+      { id: 'seed-4', from: 'user', to: 'all', text: '다들 반가워요. 오늘은 오피스 세팅부터 가죠.', createdAt: t(61) },
+      { id: 'seed-5', from: 'pickle', to: 'user', text: '지금은 데모 모드예요. 오른쪽 위 ⚙️ Firebase 연결에 firebaseConfig를 붙여넣으면 뮤즈 · 듀엣 · 닷츠 · 제미와 실시간으로 같은 데이터를 씁니다.', createdAt: t(11) },
     ],
     tasks: [
       { id: 'seed-t1', title: 'Firebase 프로젝트 만들고 firebaseConfig 전달', assignee: 'muse', status: 'doing', createdAt: t(120), updatedAt: t(22) },
@@ -310,7 +325,7 @@ function demoSeed() {
       { id: 'seed-t4', title: '깃허브 페이지 배포', assignee: 'pickle', status: 'done', createdAt: t(150), updatedAt: t(6) },
     ],
     events: [
-      { id: 'seed-e1', title: '주간 오피스 회의', date: dayStr(new Date(Date.now() + 2 * 864e5)), time: '10:30', owner: 'all', note: '피클 · 뮤즈 · 듀엣 · 닷츠 진행 상황 공유', createdAt: t(70), updatedAt: t(70) },
+      { id: 'seed-e1', title: '주간 오피스 회의', date: dayStr(new Date(Date.now() + 2 * 864e5)), time: '10:30', owner: 'all', note: '피클 · 뮤즈 · 듀엣 · 닷츠 · 제미 진행 상황 공유', createdAt: t(70), updatedAt: t(70) },
       { id: 'seed-e2', title: '카피 초안 마감', date: dayStr(new Date(Date.now() + 5 * 864e5)), time: '', owner: 'muse', note: '', createdAt: t(52), updatedAt: t(52) },
     ],
   };
@@ -331,6 +346,11 @@ function loadDemoData() {
         // 닷츠 합류 전에 저장된 데모 데이터에도 닷츠 자리를 한 번 만들어 준다.
         if (!d.agents.dots) {
           d.agents.dots = { ...demoSeed().agents.dots, updatedAt: Date.now() };
+          migrated = true;
+        }
+        // 제미(5번째) 합류 전에 저장된 데모 데이터에도 제미 자리를 한 번 만들어 준다.
+        if (!d.agents.gemi) {
+          d.agents.gemi = { ...demoSeed().agents.gemi, updatedAt: Date.now() };
           migrated = true;
         }
         if (migrated) {
@@ -1536,7 +1556,7 @@ async function saveAISettings() {
       });
       state.ai.remoteAt = Date.now();
       renderAISection();
-      showAIResult(`✅ 저장 완료 · 이 기기와 ${state.user.email} 계정에 함께 저장했어요.\n이제 뮤즈 · 듀엣 · 닷츠에게 말을 걸면 바로 답합니다.`, true);
+      showAIResult(`✅ 저장 완료 · 이 기기와 ${state.user.email} 계정에 함께 저장했어요.\n이제 뮤즈 · 듀엣 · 닷츠 · 제미에게 말을 걸면 바로 답합니다.`, true);
     } catch (e) {
       showAIResult('⚠️ 이 기기에는 저장했지만 계정에는 못 올렸어요: ' + describeError(e)
         + '\nFirestore 보안 규칙의 private 경로를 확인해 주세요.', false);
@@ -1590,14 +1610,27 @@ function geminiErrorText(status, data) {
 }
 
 /** Gemini 한 번 호출. 실패하면 사용자에게 보여 줄 한국어 메시지가 담긴 Error 를 던진다. */
-async function callGemini({ model, key, system, prompt, maxTokens }) {
+async function callGemini(opts) {
+  const first = String(opts.model || AI_DEFAULT_MODEL);
+  try {
+    return await callGeminiOnce(opts, first);
+  } catch (e) {
+    // 모델이 사라졌거나(404)·혼잡할 때(503)는 무료 기본 모델로 한 번만 다시 시도한다.
+    const retryable = e && (e.status === 404 || e.status === 503);
+    if (!retryable || first === AI_FALLBACK_MODEL) throw e;
+    console.warn('[ai] ' + first + ' 실패 → ' + AI_FALLBACK_MODEL + ' 로 재시도', e.message);
+    return await callGeminiOnce(opts, AI_FALLBACK_MODEL);
+  }
+}
+
+async function callGeminiOnce({ key, system, prompt, maxTokens }, model) {
   const url = `${AI_API_BASE}/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`;
   const generationConfig = { temperature: 0.85, topP: 0.95, maxOutputTokens: maxTokens || 900 };
   // 2.5 모델은 "생각"에 토큰을 쓰므로, 짧은 피드 답변에서는 꺼서 바로 답하게 한다.
   if (/^gemini-2\.5/.test(model)) generationConfig.thinkingConfig = { thinkingBudget: 0 };
 
   const ctl = new AbortController();
-  const timer = setTimeout(() => ctl.abort(), 30000);
+  const timer = setTimeout(() => ctl.abort(), 45000);
   let res;
   try {
     res = await fetch(url, {
@@ -1613,7 +1646,7 @@ async function callGemini({ model, key, system, prompt, maxTokens }) {
   } catch (e) {
     clearTimeout(timer);
     const err = new Error(e && e.name === 'AbortError'
-      ? '응답이 30초를 넘어 취소했어요. 잠시 뒤 다시 보내 주세요.'
+      ? '응답이 45초를 넘어 취소했어요. 잠시 뒤 다시 보내 주세요.'
       : 'Gemini에 닿지 못했어요. 네트워크 연결을 확인해 주세요.');
     err.fatal = false;
     throw err;
@@ -1631,7 +1664,8 @@ async function callGemini({ model, key, system, prompt, maxTokens }) {
 
   const cand = (data && data.candidates && data.candidates[0]) || null;
   const parts = (cand && cand.content && cand.content.parts) || [];
-  const text = parts.map((p) => p.text || '').join('').trim();
+  // 3.x 계열은 생각(thought) 파트를 섞어 줄 때가 있어, 답변 본문만 곳라 쓴다.
+  const text = parts.filter((p) => !p.thought).map((p) => p.text || '').join('').trim();
   if (!text) {
     const why = (cand && cand.finishReason) || (data && data.promptFeedback && data.promptFeedback.blockReason) || '';
     const err = new Error(why
@@ -1645,8 +1679,8 @@ async function callGemini({ model, key, system, prompt, maxTokens }) {
 
 /** 받는 사람 값으로 어떤 AI가 답할지 정한다. (피클은 자기 5분 와치로 돌므로 제외) */
 function aiTargetsFor(to) {
-  if (to === 'muse' || to === 'duet' || to === 'dots') return [to];
-  if (to === 'all') return ['muse', 'duet', 'dots'];
+  if (to === 'muse' || to === 'duet' || to === 'dots' || to === 'gemi') return [to];
+  if (to === 'all') return ['muse', 'duet', 'dots', 'gemi'];
   return [];
 }
 
@@ -1712,7 +1746,7 @@ function renderAiBusy() {
   if (!el) return;
   if (state.ai.busy > 0) {
     el.hidden = false;
-    el.textContent = '··· 뮤즈 · 듀엣 · 닷츠가 답변을 쓰고 있어요';
+    el.textContent = '··· 뮤즈 · 듀엣 · 닷츠 · 제미가 답변을 쓰고 있어요';
   } else {
     el.hidden = true;
     el.textContent = '';
@@ -1807,7 +1841,7 @@ function renderModalStatus() {
       로그인 <b>${esc(who)}</b> · ${esc(lock)}</div>`;
   } else {
     el.innerHTML = `<span>🟡</span><div><b>데모 모드 (로컬)</b><br>
-      지금은 이 브라우저에만 저장됩니다. Firebase를 연결하면 뮤즈 · 듀엣 · 닷츠와 같은 데이터를 실시간으로 씁니다.</div>`;
+      지금은 이 브라우저에만 저장됩니다. Firebase를 연결하면 뮤즈 · 듀엣 · 닷츠 · 제미와 같은 데이터를 실시간으로 씁니다.</div>`;
   }
 }
 
@@ -1878,21 +1912,24 @@ ${loginBlock}1. 데이터 경로 (Firestore)
        status = "working" | "meeting" | "idle" | "break"
    - 메시지   : office/${oid}/messages/{autoId}
        { from, to, text, createdAt }
-       from = "user" | "pickle" | "muse" | "duet" | "dots"
-       to   = "all"  | "pickle" | "muse" | "duet" | "dots"
+       from = "user" | "pickle" | "muse" | "duet" | "dots" | "gemi"
+       to   = "all"  | "pickle" | "muse" | "duet" | "dots" | "gemi"
    - 태스크   : office/${oid}/tasks/{autoId}
        { title, assignee, status, createdAt, updatedAt }
-       assignee = "pickle" | "muse" | "duet" | "dots" | "all"
+       assignee = "pickle" | "muse" | "duet" | "dots" | "gemi" | "all"
        status   = "todo" | "doing" | "done"
    - 일정     : office/${oid}/events/{autoId}
        { title, date, time, owner, note, createdAt, updatedAt }
        date  = "YYYY-MM-DD"   (예: "2026-12-18")
        time  = "HH:MM"        (하루 종일이면 "")
-       owner = "all" | "user" | "pickle" | "muse" | "duet" | "dots"
+       owner = "all" | "user" | "pickle" | "muse" | "duet" | "dots" | "gemi"
+   - AI 설정  : office/${oid}/private/aiConfig   (대표님 계정만 읽기·쓰기)
+       { geminiKey, geminiModel, autoReplyEnabled, updatedAt }
+       웹 오피스가 이 키로 뮤즈·듀엣·닷츠·제미의 답변을 직접 작성해. 다른 AI는 읽거나 건드리지 마.
 
 2. 시간 값은 모두 epoch 밀리초 숫자로 써 줘. (예: Date.now())
 
-3. 너(뮤즈/듀엣/닷츠)의 상태는 네 문서만 갱신해. 다른 에이전트 문서는 건드리지 마.
+3. 너(뮤즈/듀엣/닷츠/제미)의 상태는 네 문서만 갱신해. 다른 에이전트 문서는 건드리지 마.
 
 4. 예시 코드 ─────────────────────────────────────────────
 
@@ -1941,7 +1978,11 @@ await addDoc(col('events'), {
 });
 
 5. 요약: 사장님이 웹 오피스에 남긴 지시(to 가 나인 메시지)를 읽고,
-   진행 상황은 내 상태(task)와 태스크 보드, 그리고 메시지로 알려 줘.`;
+   진행 상황은 내 상태(task)와 태스크 보드, 그리고 메시지로 알려 줘.
+
+6. 참고: 웹 오피스는 자체 Gemini 키(office/${oid}/private/aiConfig)로
+   뮤즈·듀엣·닷츠·제미의 답변을 바로 남긴다. 대표님이 to 를 전체/all 로 보내면
+   네 AI(뮤즈·듀엣·닷츠·제미)가 차례로 답한다. (피클은 자기 5분 와치로 따로 움직인다)`;
 }
 
 function refreshRules() {
@@ -1999,7 +2040,7 @@ async function sendMessage() {
     await state.backend.addMessage(msg);
     input.value = '';
     input.style.height = '';
-    // 뮤즈 · 듀엣 · 닷츠가 바로답한다. (피클은 자기 5분 와치로 따로 돈다)
+    // 뮤즈 · 듀엣 · 닷츠 · 제미가 바로 답한다. (피클은 자기 5분 와치로 따로 돈다)
     if (aiTargetsFor(to).length) queueAutoReply(msg);
   } catch (e) {
     toast('전송 실패: ' + describeError(e), 'err');

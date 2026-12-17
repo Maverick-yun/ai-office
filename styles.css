@@ -310,7 +310,7 @@ html[data-theme="light"] .badge[data-state="live"] { color: #15803d; }
 
 .agents {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(206px, 1fr));
   gap: 14px;
   margin-bottom: 26px;
 }
@@ -380,7 +380,43 @@ html[data-theme="light"] .msg[data-from="dots"] .msg-meta .to {
   color: #7e22ce;
 }
 
-.agent-top { display: flex; align-items: center; gap: 11px; }
+/* 제미(🔵) — 스카이/블루 포인트 (다크·라이트 공통) */
+.agent[data-id="gemi"],
+.agent-card[data-agent="gemi"] { --agent: #38bdf8; }
+.agent-card[data-agent="gemi"]::after { opacity: .9; }
+.agent-card[data-agent="gemi"] .agent-avatar {
+  box-shadow: 0 0 24px -5px rgba(56, 189, 248, .6);
+}
+
+.assignee.tag-gemi { color: #38bdf8; }
+.owner-badge.tag-gemi {
+  color: #7dd3fc;
+  background: rgba(56, 189, 248, .14);
+  border-color: rgba(56, 189, 248, .34);
+}
+.msg[data-from="gemi"] .msg-meta .to {
+  background: rgba(56, 189, 248, .16);
+  color: #7dd3fc;
+}
+.task.tag-gemi,
+.event.tag-gemi { border-left-color: #38bdf8; }
+
+html[data-theme="light"] .agent-card[data-agent="gemi"] { --agent: #0284c7 !important; }
+html[data-theme="light"] .msg[data-from="gemi"] { --who: #0284c7 !important; }
+html[data-theme="light"] .task.tag-gemi,
+html[data-theme="light"] .event.tag-gemi { border-left-color: #0284c7; }
+html[data-theme="light"] .assignee.tag-gemi { color: #0369a1; }
+html[data-theme="light"] .owner-badge.tag-gemi {
+  color: #0369a1;
+  background: rgba(2, 132, 199, .1);
+  border-color: rgba(2, 132, 199, .3);
+}
+html[data-theme="light"] .msg[data-from="gemi"] .msg-meta .to {
+  background: rgba(2, 132, 199, .1);
+  color: #0369a1;
+}
+
+.agent-top { display: flex; align-items: center; gap: 11px; flex-wrap: wrap; }
 
 .agent-avatar {
   position: relative;
