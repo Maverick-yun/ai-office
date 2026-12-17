@@ -128,7 +128,7 @@ PIN은 해시로만 저장되며 서버로 나가지 않습니다. (기기를 �
 
 1. <https://aistudio.google.com/apikey> 에 본인 Google 계정(`dolmeng21@gmail.com`)으로 로그인
 2. **API 키 만들기** → 프로젝트는 `pickle-ai-office-4f0b9` 를 그대로 쓰면 됩니다
-3. `AIza...` 로 시작하는 키를 복사
+3. 만들어진 키를 **복사** (형식은 `AIza...` 가 아닐 수 있어요)
 
 ### 2) 오피스에 넣기
 
@@ -269,7 +269,7 @@ python3 -m http.server 8000
 
 (`file://`로 열면 ES 모듈이 막히므로 위처럼 간단한 서버로 열어 주세요.)
 
-> 화면 파일을 고친 뒤에는 `index.html`에서 `styles.css?v=10`, `app.js?v=10` 의 숫자를 올려 주세요.
+> 화면 파일을 고친 뒤에는 `index.html`에서 `styles.css?v=11`, `app.js?v=11` 의 숫자를 올려 주세요.
 > GitHub Pages가 파일을 10분간 캐시하기 때문에, 숫자를 올려야 방문자가 바로 새 화면을 봅니다.
 
 > `config.js`에는 본인 Google 계정(`dolmeng21@gmail.com`)이 허용 이메일로 미리 들어 있습니다.

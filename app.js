@@ -1512,7 +1512,10 @@ function renderAISection() {
 }
 
 function isGeminiKey(text) {
-  return /^AIza[0-9A-Za-z_\-]{20,}$/.test(String(text || '').trim());
+  const t = String(text || '').trim();
+  if (t.length < 20) return false;
+  if (/\s/.test(t)) return false;            // 줄바꿈·공백이 섞이면 복사가 잘린 것
+  return /^[A-Za-z0-9._\-]+$/.test(t);       // 요즘 키는 AIza... 외 형식도 있다
 }
 
 function showAIResult(text, ok) {
@@ -1531,7 +1534,7 @@ async function saveAISettings() {
   const raw = String(keyEl.value || '').trim();
 
   if (raw && !isGeminiKey(raw)) {
-    showAIResult('❌ 키 형식이 낯설어요. Google AI Studio에서 복사한 "AIza..." 값인지 확인해 주세요. (비워 두면 기존 키를 그대로 씁니다)', false);
+    showAIResult('❌ 키가 너무 짧거나 공백이 섞였어요. Google AI Studio에서 키 전체를 복사해 다시 붙여넣어 주세요. (비워 두면 기존 키를 그대로 씁니다)', false);
     keyEl.focus();
     return;
   }
@@ -1572,7 +1575,7 @@ async function saveAISettings() {
 async function testAIKey() {
   const btn = $('#aiTestBtn');
   const raw = String($('#aiKeyInput').value || '').trim();
-  if (raw && !isGeminiKey(raw)) { showAIResult('❌ 키 형식이 낯설어요. "AIza..." 로 시작하는 키를 붙여넣어 주세요.', false); return; }
+  if (raw && !isGeminiKey(raw)) { showAIResult('❌ 키가 너무 짧거나 공백이 섞였어요. 키 전체를 다시 붙여넣어 주세요.', false); return; }
   const key = raw || state.ai.key;
   const model = AI_MODELS.some((m) => m.id === $('#aiModel').value) ? $('#aiModel').value : state.ai.model;
   if (!key) { showAIResult('❌ API 키가 없어요. Google AI Studio에서 무료 키를 먼저 만들어 주세요.', false); return; }
