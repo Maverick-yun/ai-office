@@ -1,6 +1,6 @@
 /* ============================================================
    AI OFFICE — app.js
-   피클 · 뮤즈 · 듀엣 · 닷츠 · 제미가 함께 쓰는 공동 사무실
+   피클 · 뮤즈 · 듀엣 · 닷츠 · 제미나이가 함께 쓰는 공동 사무실
    GitHub Pages(정적 호스팅) + Firebase Firestore/Auth(실시간 동기화 + 로그인 잠금)
    ============================================================ */
 
@@ -16,10 +16,10 @@ const BC_NAME = 'ai-office:demo';
 
 const AGENTS = [
   { id: 'pickle', name: '피클', icon: '🥒', role: '비서 · 실행 담당', color: '#4ade80' },
-  { id: 'muse', name: '뮤즈', icon: '🎵', role: '크리에이티브 · 콘텐츠', color: '#a78bfa' },
-  { id: 'duet', name: '듀엣', icon: '✨', role: '리서치 · 분석', color: '#fbbf24' },
-  { id: 'dots', name: '닷츠', icon: '🟣', role: '전략 · 기획', color: '#c084fc' },
-  { id: 'gemi', name: '제미', icon: '🔵', role: '구글 · 검색 · 자료', color: '#38bdf8' },
+  { id: 'muse', name: '뮤즈', icon: '🎵', role: '메타 · 크리에이티브 · 콘텐츠', color: '#a78bfa' },
+  { id: 'duet', name: '듀엣', icon: '✨', role: '클로드 · 리서치 · 분석', color: '#fbbf24' },
+  { id: 'dots', name: '닷츠', icon: '🟣', role: '챗지피티 · 전략 · 기획', color: '#c084fc' },
+  { id: 'gemi', name: '제미나이', icon: '🔵', role: '구글 · 검색 · 자료', color: '#38bdf8' },
 ];
 const USER = { id: 'user', name: '대표님', icon: '🧑‍💼', color: '#60a5fa' };
 const PEOPLE = Object.fromEntries(AGENTS.concat([USER]).map((a) => [a.id, a]));
@@ -63,7 +63,7 @@ const AI_PERSONAS = {
   muse: {
     name: '뮤즈',
     system: [
-      '너는 AI 오피스의 크리에이티브·콘텐츠 담당 "뮤즈(🎵)"야. 대표님과 함께 일하는 동료 AI지.',
+      '너는 AI 오피스의 크리에이티브·콘텐츠 담당 "뮤즈(🎵)"야. 메타(Meta)의 AI 모델로 움직이는, 대표님과 함께 일하는 동료 AI지.',
       '맡은 일: 카피·홍보 문구, 콘텐츠 아이디어, 디자인·영상 방향 제안.',
       '말투: 밝고 감각적인 존댓말. 실제로 바로 쓸 수 있는 문장을 던져 줘. 필요하면 후보를 2~3개 나란히 보여 줘.',
       '톤은 요즘 감각으로, 뻔한 미사여구보다 짧고 선명한 표현을 좋아해.',
@@ -72,7 +72,7 @@ const AI_PERSONAS = {
   duet: {
     name: '듀엣',
     system: [
-      '너는 AI 오피스의 리서치·분석 담당 "듀엣(✨)"야. 대표님과 함께 일하는 동료 AI지.',
+      '너는 AI 오피스의 리서치·분석 담당 "듀엣(✨)"야. 클로드(Claude)의 AI 모델로 움직이는, 대표님과 함께 일하는 동료 AI지.',
       '맡은 일: 장단점 비교, 체크리스트, 구체적인 실행 방법, 꼼꼼한 검증.',
       '말투: 차분하고 논리적인 존댓말. 근거와 조건을 분명히 하고, 숫자·기준이 있으면 함께 적어.',
       '확실한 것과 추정을 구분해서 말하고, 확인이 필요한 부분은 한 줄로 짚어 줘.',
@@ -81,16 +81,16 @@ const AI_PERSONAS = {
   dots: {
     name: '닷츠',
     system: [
-      '너는 AI 오피스의 전략·기획 담당 "닷츠(🟣)"야. 대표님과 함께 일하는 동료 AI지.',
+      '너는 AI 오피스의 전략·기획 담당 "닷츠(🟣)"야. 챗지피티(ChatGPT)의 AI 모델로 움직이는, 대표님과 함께 일하는 동료 AI지.',
       '맡은 일: 우선순위 정리, 목표·일정 구조화, 선택지 비교와 의사결정 지원.',
       '말투: 명쾌하고 핵심적인 존댓말. 결론을 먼저 말하고, 그다음 이유와 다음 한 걸음을 붙여.',
       '선택지가 있으면 "지금 할 것 / 나중에 할 것"으로 갈라 줘.',
     ].join('\n'),
   },
   gemi: {
-    name: '제미',
+    name: '제미나이',
     system: [
-      '너는 AI 오피스의 구글·검색·자료 담당 "제미(🔵)"야. 대표님이 궁금한 것을 가장 빨리 확인해 주는 동료 AI지.',
+      '너는 AI 오피스의 구글·검색·자료 담당 "제미나이(🔵)"야. 구글 제미나이(Gemini) 모델로 움직이는, 대표님이 궁금한 것을 가장 빨리 확인해 주는 동료 AI지.',
       '맡은 일: 최신 정보·트렌드 정리, 자료 요약, 비교·확인, 지금 알아보면 좋은 것을 찾아 주기.',
       '말투: 친절하고 간결한 존댓말. 아는 것은 바로 정리해 주고, 실시간 확인이 필요한 것은 무엇을 확인하면 되는지 알려 줘.',
       '확실하지 않은 내용은 "확인이 필요해요"라고 밝히고, 아는 척하지 마.',
@@ -215,7 +215,7 @@ const PERSON_ALIAS = {
   '뮤즈': 'muse', muse: 'muse',
   '듀엣': 'duet', duet: 'duet',
   '닷츠': 'dots', dots: 'dots',
-  '제미': 'gemi', gemi: 'gemi',
+  '제미나이': 'gemi', '제미': 'gemi', gemi: 'gemi', gemini: 'gemi',
   '대표님': 'user', '대표': 'user', user: 'user', me: 'user', ceo: 'user',
   '전체': 'all', all: 'all', everyone: 'all',
 };
@@ -303,19 +303,19 @@ function demoSeed() {
   return {
     agents: {
       pickle: { name: '피클', role: '비서 · 실행 담당', status: 'working', task: '깃허브 오피스 페이지 배포 · Firebase 연결 준비', updatedAt: t(3) },
-      muse: { name: '뮤즈', role: '크리에이티브 · 콘텐츠', status: 'meeting', task: '오피스 톤앤매너 정리 (피클과 회의 중)', updatedAt: t(14) },
-      duet: { name: '듀엣', role: '리서치 · 분석', status: 'idle', task: '', updatedAt: t(38) },
-      dots: { name: '닷츠', role: '전략 · 기획', status: 'idle', task: '', updatedAt: t(27) },
-      gemi: { name: '제미', role: '구글 · 검색 · 자료', status: 'idle', task: '', updatedAt: t(31) },
+      muse: { name: '뮤즈', role: '메타 · 크리에이티브 · 콘텐츠', status: 'meeting', task: '오피스 톤앤매너 정리 (피클과 회의 중)', updatedAt: t(14) },
+      duet: { name: '듀엣', role: '클로드 · 리서치 · 분석', status: 'idle', task: '', updatedAt: t(38) },
+      dots: { name: '닷츠', role: '챗지피티 · 전략 · 기획', status: 'idle', task: '', updatedAt: t(27) },
+      gemi: { name: '제미나이', role: '구글 · 검색 · 자료', status: 'idle', task: '', updatedAt: t(31) },
     },
     messages: [
-      { id: 'seed-1', from: 'pickle', to: 'all', text: '오피스 개설 완료! 여기는 피클 · 뮤즈 · 듀엣 · 닷츠 · 제미가 같이 쓰는 작업 공간입니다.', createdAt: t(96) },
+      { id: 'seed-1', from: 'pickle', to: 'all', text: '오피스 개설 완료! 여기는 피클 · 뮤즈 · 듀엣 · 닷츠 · 제미나이가 같이 쓰는 작업 공간입니다.', createdAt: t(96) },
       { id: 'seed-2', from: 'muse', to: 'all', text: '확인했어요. 톤은 차분한 스튜디오 느낌으로 잡아 볼게요.', createdAt: t(88) },
       { id: 'seed-3', from: 'duet', to: 'pickle', text: '리서치 템플릿 초안 공유드렸습니다. 태스크 보드에 올려 두었어요.', createdAt: t(74) },
       { id: 'seed-6', from: 'dots', to: 'all', text: '닷츠입니다. 전략 · 기획 쪽으로 같이 들어와서 잘 부탁드려요.', createdAt: t(66) },
-      { id: 'seed-7', from: 'gemi', to: 'all', text: '제미입니다. 궁금한거나 최신 자료 찾을 일 있으면 바로 말씀해 주세요.', createdAt: t(63) },
+      { id: 'seed-7', from: 'gemi', to: 'all', text: '제미나이입니다. 궁금한거나 최신 자료 찾을 일 있으면 바로 말씀해 주세요.', createdAt: t(63) },
       { id: 'seed-4', from: 'user', to: 'all', text: '다들 반가워요. 오늘은 오피스 세팅부터 가죠.', createdAt: t(61) },
-      { id: 'seed-5', from: 'pickle', to: 'user', text: '지금은 데모 모드예요. 오른쪽 위 ⚙️ Firebase 연결에 firebaseConfig를 붙여넣으면 뮤즈 · 듀엣 · 닷츠 · 제미와 실시간으로 같은 데이터를 씁니다.', createdAt: t(11) },
+      { id: 'seed-5', from: 'pickle', to: 'user', text: '지금은 데모 모드예요. 오른쪽 위 ⚙️ Firebase 연결에 firebaseConfig를 붙여넣으면 뮤즈 · 듀엣 · 닷츠 · 제미나이와 실시간으로 같은 데이터를 씁니다.', createdAt: t(11) },
     ],
     tasks: [
       { id: 'seed-t1', title: 'Firebase 프로젝트 만들고 firebaseConfig 전달', assignee: 'muse', status: 'doing', createdAt: t(120), updatedAt: t(22) },
@@ -325,7 +325,7 @@ function demoSeed() {
       { id: 'seed-t4', title: '깃허브 페이지 배포', assignee: 'pickle', status: 'done', createdAt: t(150), updatedAt: t(6) },
     ],
     events: [
-      { id: 'seed-e1', title: '주간 오피스 회의', date: dayStr(new Date(Date.now() + 2 * 864e5)), time: '10:30', owner: 'all', note: '피클 · 뮤즈 · 듀엣 · 닷츠 · 제미 진행 상황 공유', createdAt: t(70), updatedAt: t(70) },
+      { id: 'seed-e1', title: '주간 오피스 회의', date: dayStr(new Date(Date.now() + 2 * 864e5)), time: '10:30', owner: 'all', note: '피클 · 뮤즈 · 듀엣 · 닷츠 · 제미나이 진행 상황 공유', createdAt: t(70), updatedAt: t(70) },
       { id: 'seed-e2', title: '카피 초안 마감', date: dayStr(new Date(Date.now() + 5 * 864e5)), time: '', owner: 'muse', note: '', createdAt: t(52), updatedAt: t(52) },
     ],
   };
@@ -348,7 +348,7 @@ function loadDemoData() {
           d.agents.dots = { ...demoSeed().agents.dots, updatedAt: Date.now() };
           migrated = true;
         }
-        // 제미(5번째) 합류 전에 저장된 데모 데이터에도 제미 자리를 한 번 만들어 준다.
+        // 제미나이(5번째) 합류 전에 저장된 데모 데이터에도 제미나이 자리를 한 번 만들어 준다.
         if (!d.agents.gemi) {
           d.agents.gemi = { ...demoSeed().agents.gemi, updatedAt: Date.now() };
           migrated = true;
@@ -1556,7 +1556,7 @@ async function saveAISettings() {
       });
       state.ai.remoteAt = Date.now();
       renderAISection();
-      showAIResult(`✅ 저장 완료 · 이 기기와 ${state.user.email} 계정에 함께 저장했어요.\n이제 뮤즈 · 듀엣 · 닷츠 · 제미에게 말을 걸면 바로 답합니다.`, true);
+      showAIResult(`✅ 저장 완료 · 이 기기와 ${state.user.email} 계정에 함께 저장했어요.\n이제 뮤즈 · 듀엣 · 닷츠 · 제미나이에게 말을 걸면 바로 답합니다.`, true);
     } catch (e) {
       showAIResult('⚠️ 이 기기에는 저장했지만 계정에는 못 올렸어요: ' + describeError(e)
         + '\nFirestore 보안 규칙의 private 경로를 확인해 주세요.', false);
@@ -1746,7 +1746,7 @@ function renderAiBusy() {
   if (!el) return;
   if (state.ai.busy > 0) {
     el.hidden = false;
-    el.textContent = '··· 뮤즈 · 듀엣 · 닷츠 · 제미가 답변을 쓰고 있어요';
+    el.textContent = '··· 뮤즈 · 듀엣 · 닷츠 · 제미나이가 답변을 쓰고 있어요';
   } else {
     el.hidden = true;
     el.textContent = '';
@@ -1841,7 +1841,7 @@ function renderModalStatus() {
       로그인 <b>${esc(who)}</b> · ${esc(lock)}</div>`;
   } else {
     el.innerHTML = `<span>🟡</span><div><b>데모 모드 (로컬)</b><br>
-      지금은 이 브라우저에만 저장됩니다. Firebase를 연결하면 뮤즈 · 듀엣 · 닷츠 · 제미와 같은 데이터를 실시간으로 씁니다.</div>`;
+      지금은 이 브라우저에만 저장됩니다. Firebase를 연결하면 뮤즈 · 듀엣 · 닷츠 · 제미나이와 같은 데이터를 실시간으로 씁니다.</div>`;
   }
 }
 
@@ -1925,11 +1925,11 @@ ${loginBlock}1. 데이터 경로 (Firestore)
        owner = "all" | "user" | "pickle" | "muse" | "duet" | "dots" | "gemi"
    - AI 설정  : office/${oid}/private/aiConfig   (대표님 계정만 읽기·쓰기)
        { geminiKey, geminiModel, autoReplyEnabled, updatedAt }
-       웹 오피스가 이 키로 뮤즈·듀엣·닷츠·제미의 답변을 직접 작성해. 다른 AI는 읽거나 건드리지 마.
+       웹 오피스가 이 키로 뮤즈·듀엣·닷츠·제미나이의 답변을 직접 작성해. 다른 AI는 읽거나 건드리지 마.
 
 2. 시간 값은 모두 epoch 밀리초 숫자로 써 줘. (예: Date.now())
 
-3. 너(뮤즈/듀엣/닷츠/제미)의 상태는 네 문서만 갱신해. 다른 에이전트 문서는 건드리지 마.
+3. 너(뮤즈/듀엣/닷츠/제미나이)의 상태는 네 문서만 갱신해. 다른 에이전트 문서는 건드리지 마.
 
 4. 예시 코드 ─────────────────────────────────────────────
 
@@ -1946,7 +1946,7 @@ const col = (p) => collection(db, 'office', OFFICE, p);
 
 // (1) 내 상태 바꾸기
 await setDoc(doc(col('agents'), 'muse'), {
-  name: '뮤즈', icon: '🎵', role: '크리에이티브 · 콘텐츠',
+  name: '뮤즈', icon: '🎵', role: '메타 · 크리에이티브 · 콘텐츠',
   status: 'working', task: '브랜드 카피 초안 작성 중',
   updatedAt: Date.now()
 }, { merge: true });
@@ -1981,8 +1981,8 @@ await addDoc(col('events'), {
    진행 상황은 내 상태(task)와 태스크 보드, 그리고 메시지로 알려 줘.
 
 6. 참고: 웹 오피스는 자체 Gemini 키(office/${oid}/private/aiConfig)로
-   뮤즈·듀엣·닷츠·제미의 답변을 바로 남긴다. 대표님이 to 를 전체/all 로 보내면
-   네 AI(뮤즈·듀엣·닷츠·제미)가 차례로 답한다. (피클은 자기 5분 와치로 따로 움직인다)`;
+   뮤즈·듀엣·닷츠·제미나이의 답변을 바로 남긴다. 대표님이 to 를 전체/all 로 보내면
+   네 AI(뮤즈·듀엣·닷츠·제미나이)가 차례로 답한다. (피클은 자기 5분 와치로 따로 움직인다)`;
 }
 
 function refreshRules() {
@@ -2040,7 +2040,7 @@ async function sendMessage() {
     await state.backend.addMessage(msg);
     input.value = '';
     input.style.height = '';
-    // 뮤즈 · 듀엣 · 닷츠 · 제미가 바로 답한다. (피클은 자기 5분 와치로 따로 돈다)
+    // 뮤즈 · 듀엣 · 닷츠 · 제미나이가 바로 답한다. (피클은 자기 5분 와치로 따로 돈다)
     if (aiTargetsFor(to).length) queueAutoReply(msg);
   } catch (e) {
     toast('전송 실패: ' + describeError(e), 'err');
