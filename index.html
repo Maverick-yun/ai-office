@@ -9,7 +9,7 @@
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='88'>🏢</text></svg>" />
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
-<link rel="stylesheet" href="./styles.css?v=8" />
+<link rel="stylesheet" href="./styles.css?v=9" />
 </head>
 <body>
 
@@ -120,6 +120,7 @@
           <textarea id="msgInput" rows="1" placeholder="지시나 메시지를 입력하세요 (Enter 전송 · Shift+Enter 줄바꿈)"></textarea>
           <button type="submit" class="btn btn-primary send" id="sendBtn">보내기</button>
         </form>
+        <p class="ai-hint" id="aiHint" hidden></p>
       </section>
 
       <section class="panel board-panel">
@@ -204,6 +205,56 @@
     <div class="modal-body">
 
       <div class="status-box" id="modalStatus"></div>
+
+      <!-- 🤖 AI 자동 응답 (Google Gemini 무료) -->
+      <section class="ai-sec" id="aiSec">
+        <div class="ai-sec-head">
+          <span class="ai-sec-ico">🤖</span>
+          <div class="ai-sec-title">
+            <b>AI 자동 응답 (Google Gemini 무료)</b>
+            <small>뮤즈 · 듀엣 · 닷츠가 오피스 피드에서 바로 답합니다.</small>
+          </div>
+          <span class="ai-badge" id="aiBadge" data-state="off">키 없음</span>
+        </div>
+
+        <div class="ai-toggle-row">
+          <label class="switch" for="aiToggle">
+            <input type="checkbox" id="aiToggle" />
+            <span class="switch-track" aria-hidden="true"><span class="switch-dot"></span></span>
+          </label>
+          <span class="ai-toggle-label" id="aiToggleLabel">자동 응답 꺼짐</span>
+        </div>
+
+        <div class="field">
+          <span class="field-label">Gemini API 키</span>
+          <div class="key-row">
+            <input id="aiKeyInput" type="password" spellcheck="false" autocomplete="off"
+                   placeholder="AIza..." aria-label="Gemini API 키" />
+            <button class="btn btn-sm" id="aiKeyEye" type="button">보기</button>
+          </div>
+          <small class="field-hint">
+            <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a>에서 무료로 만들 수 있어요(카드 등록 없음).
+            키는 이 기기(<code>localStorage</code>)에 저장되고, 로그인했다면 Firestore <code>office/…/private/aiConfig</code>(대표님 계정만)에도 함께 저장돼 다른 기기에서 자동으로 불러옵니다.
+            칸을 비워 두면 기존 키를 그대로 씁니다.
+          </small>
+        </div>
+
+        <div class="field-row ai-actions">
+          <label class="field small">
+            <span class="field-label">모델</span>
+            <select id="aiModel" class="select">
+              <option value="gemini-2.5-flash">gemini-2.5-flash · 권장</option>
+              <option value="gemini-2.0-flash">gemini-2.0-flash · 대안</option>
+            </select>
+          </label>
+          <button class="btn btn-primary" id="aiSaveBtn" type="button">저장</button>
+          <button class="btn" id="aiTestBtn" type="button">키 확인</button>
+          <button class="btn btn-ghost" id="aiClearBtn" type="button">키 삭제</button>
+        </div>
+
+        <small class="field-hint" id="aiSync"></small>
+        <p class="inline-result" id="aiResult" hidden></p>
+      </section>
 
       <label class="field">
         <span class="field-label">1️⃣ <b>firebaseConfig</b> 붙여넣기</span>
@@ -292,6 +343,6 @@
 </noscript>
 
 <script src="./config.js?v=4"></script>
-<script type="module" src="./app.js?v=8"></script>
+<script type="module" src="./app.js?v=9"></script>
 </body>
 </html>

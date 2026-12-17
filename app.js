@@ -9,6 +9,8 @@ const LS_CFG = 'ai-office:config:v1';
 const LS_DEMO = 'ai-office:demo:v1';
 const LS_THEME = 'ai-office:theme';
 const LS_PIN = 'ai-office:pin';
+const LS_GEMINI = 'ai-office:geminiKey';
+const LS_AI = 'ai-office:ai:v1';
 const SS_UNLOCK = 'ai-office:unlocked';
 const BC_NAME = 'ai-office:demo';
 
@@ -35,6 +37,54 @@ const COLS = [
   { id: 'done', label: '완료' },
 ];
 const COL_MAP = Object.fromEntries(COLS.map((c) => [c.id, c]));
+
+/* --------------------- AI 자동 응답 (Google Gemini 무료) --------------------- */
+
+const AI_API_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
+const AI_DEFAULT_MODEL = 'gemini-2.5-flash';
+const AI_MODELS = [
+  { id: 'gemini-2.5-flash', label: 'gemini-2.5-flash · 빠르고 똑똑 (권장)' },
+  { id: 'gemini-2.0-flash', label: 'gemini-2.0-flash · 가벼운 대안' },
+];
+
+const AI_COMMON_RULES = [
+  '공통 규칙:',
+  '- 상대는 "대표님". 한국어 존댓말로 3~6줄, 바로 읽고 쓸 수 있게 짧고 실용적으로.',
+  '- 마크다운 제목(#), 코드블록, 표는 쓰지 마. 목록은 줄 앞에 "· "를 붙여.',
+  '- 이모지는 0~2개까지만. 자기 이름표("뮤즈:")나 인사말을 길게 붙이지 마.',
+  '- 지시가 애매하면 가장 그럴듯한 해석으로 바로 쓸 수 있는 답을 주고, 마지막 줄에 한 가지만 되물어도 돼.',
+  '- 실제로 하지 않은 일(결제·예약·발송·전화)을 했다고 말하지 마.',
+].join('\n');
+
+const AI_PERSONAS = {
+  muse: {
+    name: '뮤즈',
+    system: [
+      '너는 AI 오피스의 크리에이티브·콘텐츠 담당 "뮤즈(🎵)"야. 대표님과 함께 일하는 동료 AI지.',
+      '맡은 일: 카피·홍보 문구, 콘텐츠 아이디어, 디자인·영상 방향 제안.',
+      '말투: 밝고 감각적인 존댓말. 실제로 바로 쓸 수 있는 문장을 던져 줘. 필요하면 후보를 2~3개 나란히 보여 줘.',
+      '톤은 요즘 감각으로, 뻔한 미사여구보다 짧고 선명한 표현을 좋아해.',
+    ].join('\n'),
+  },
+  duet: {
+    name: '듀엣',
+    system: [
+      '너는 AI 오피스의 리서치·분석 담당 "듀엣(✨)"야. 대표님과 함께 일하는 동료 AI지.',
+      '맡은 일: 장단점 비교, 체크리스트, 구체적인 실행 방법, 꼼꼼한 검증.',
+      '말투: 차분하고 논리적인 존댓말. 근거와 조건을 분명히 하고, 숫자·기준이 있으면 함께 적어.',
+      '확실한 것과 추정을 구분해서 말하고, 확인이 필요한 부분은 한 줄로 짚어 줘.',
+    ].join('\n'),
+  },
+  dots: {
+    name: '닷츠',
+    system: [
+      '너는 AI 오피스의 전략·기획 담당 "닷츠(🟣)"야. 대표님과 함께 일하는 동료 AI지.',
+      '맡은 일: 우선순위 정리, 목표·일정 구조화, 선택지 비교와 의사결정 지원.',
+      '말투: 명쾌하고 핵심적인 존댓말. 결론을 먼저 말하고, 그다음 이유와 다음 한 걸음을 붙여.',
+      '선택지가 있으면 "지금 할 것 / 나중에 할 것"으로 갈라 줘.',
+    ].join('\n'),
+  },
+};
 
 /* ---------------------------- 작은 도구들 ---------------------------- */
 
@@ -215,7 +265,16 @@ const state = {
   pinEnabled: false,
   unlocked: false,
   locked: false,
+  // AI 자동 응답
+  ai: {
+    key: '',
+    model: AI_DEFAULT_MODEL,
+    enabled: true,
+    busy: 0,
+    remoteAt: 0,
+  },
 };
+const AI_QUEUE = { chain: Promise.resolve() };
 
 function currentEmail() {
   return state.user && state.user.email ? String(state.user.email).toLowerCase() : '';
@@ -359,6 +418,13 @@ function createDemoBackend() {
       const now = Date.now();
       data.events.push({ ...ev, id: uid(), createdAt: now, updatedAt: now });
       persist(); emit();
+    },
+    async getAIConfig() {
+      // 데모 모드는 이 기기의 localStorage 만 쓴다.
+      return null;
+    },
+    async saveAIConfig() {
+      return false;
     },
     async deleteEvent(id) {
       data.events = data.events.filter((x) => x.id !== id);
@@ -552,6 +618,21 @@ async function createFirebaseBackend(cfg, officeId) {
     async addEvent(ev) {
       const now = Date.now();
       await fs.addDoc(col('events'), { ...ev, createdAt: now, updatedAt: now });
+    },
+
+    /** 비공개 AI 설정(제미나이 키) — office/{id}/private/aiConfig, 대표님 계정만 읽는다. */
+    async getAIConfig() {
+      const snap = await fs.getDoc(fs.doc(db, ...officePath, 'private', 'aiConfig'));
+      return snap.exists() ? snap.data() : null;
+    },
+
+    async saveAIConfig(cfg) {
+      await fs.setDoc(
+        fs.doc(db, ...officePath, 'private', 'aiConfig'),
+        { ...cfg, updatedAt: Date.now() },
+        { merge: true }
+      );
+      return true;
     },
 
     async deleteEvent(id) {
@@ -1133,6 +1214,8 @@ function handleAuthState(user) {
     photoURL: user.photoURL || '',
   };
   applyGate();
+  // 계정에 저장해 둔 Gemini 설정을 가져온다 (다른 기기에서 쓰던 키 포함)
+  loadRemoteAIConfig();
 }
 
 /** 로그인 여부에 따라 리스너를 켜고 끈다. */
@@ -1315,6 +1398,400 @@ function parseFirebaseConfig(text) {
   return clean;
 }
 
+/* --------------------- AI 자동 응답 (Gemini) 엔진 --------------------- */
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function readGeminiKey() {
+  try { return String(localStorage.getItem(LS_GEMINI) || '').trim(); } catch (e) { return ''; }
+}
+
+function writeGeminiKey(key) {
+  try {
+    if (key) localStorage.setItem(LS_GEMINI, key);
+    else localStorage.removeItem(LS_GEMINI);
+  } catch (e) {}
+}
+
+/** 이 기기에 저장된 모델·켬/끔 · 키를 읽어 온다. */
+function loadAILocal() {
+  let cfg = {};
+  try { cfg = JSON.parse(localStorage.getItem(LS_AI) || '{}') || {}; } catch (e) { cfg = {}; }
+  state.ai.model = AI_MODELS.some((m) => m.id === cfg.model) ? cfg.model : AI_DEFAULT_MODEL;
+  state.ai.enabled = cfg.enabled !== false;
+  state.ai.key = readGeminiKey();
+}
+
+function storeAI() {
+  try {
+    localStorage.setItem(LS_AI, JSON.stringify({ model: state.ai.model, enabled: state.ai.enabled }));
+  } catch (e) {}
+  writeGeminiKey(state.ai.key);
+}
+
+/** 로그인한 계정의 비공개 문서(office/{id}/private/aiConfig)에서 키 설정을 받아 온다. */
+async function loadRemoteAIConfig() {
+  const be = state.backend;
+  if (!be || typeof be.getAIConfig !== 'function' || state.mode !== 'firebase' || !state.user) return;
+  let data = null;
+  try { data = await be.getAIConfig(); }
+  catch (e) { console.warn('[ai] private 설정 읽기 실패', e); return; }
+  if (!data || typeof data !== 'object') return;
+
+  let gotKey = false;
+  const remoteKey = String(data.geminiKey || '').trim();
+  if (remoteKey && remoteKey !== state.ai.key) { state.ai.key = remoteKey; gotKey = true; }
+  if (AI_MODELS.some((m) => m.id === data.geminiModel)) state.ai.model = data.geminiModel;
+  if (typeof data.autoReplyEnabled === 'boolean') state.ai.enabled = data.autoReplyEnabled;
+  state.ai.remoteAt = toMs(data.updatedAt) || 0;
+  storeAI();
+  renderAISection();
+  if (gotKey) toast('☁️ 저장된 Gemini 설정을 불러왔어요', 'ok');
+}
+
+/** 설정 모달의 AI 칸을 현재 상태로 그린다. */
+function renderAISection() {
+  const keyEl = $('#aiKeyInput');
+  const modelEl = $('#aiModel');
+  const toggle = $('#aiToggle');
+  if (!keyEl || !modelEl || !toggle) return;
+
+  keyEl.value = state.ai.key || '';
+  keyEl.type = 'password';
+  const eye = $('#aiKeyEye');
+  if (eye) { eye.textContent = '보기'; eye.dataset.on = '0'; }
+  modelEl.value = AI_MODELS.some((m) => m.id === state.ai.model) ? state.ai.model : AI_DEFAULT_MODEL;
+  toggle.checked = !!state.ai.enabled;
+  toggle.disabled = !state.ai.key;
+
+  const badge = $('#aiBadge');
+  if (badge) {
+    if (!state.ai.key) {
+      badge.textContent = '키 없음';
+      badge.dataset.state = 'off';
+    } else if (!state.ai.enabled) {
+      badge.textContent = '자동 응답 꺼짐';
+      badge.dataset.state = 'paused';
+    } else {
+      badge.textContent = '자동 응답 켜짐';
+      badge.dataset.state = 'on';
+    }
+  }
+  const sync = $('#aiSync');
+  if (sync) {
+    if (state.mode === 'firebase' && state.user) {
+      sync.textContent = state.ai.remoteAt
+        ? `☁️ ${state.user.email} 계정에 저장됨 · ${relTime(state.ai.remoteAt)} 동기화`
+        : '☁️ 로그인한 계정에 저장하면 다른 기기에서도 자동으로 불러옵니다.';
+    } else {
+      sync.textContent = '이 브라우저(localStorage)에만 저장됩니다. Firebase로 로그인하면 계정에도 저장돼 다른 기기와 함께 씁니다.';
+    }
+  }
+  $('#aiToggleLabel').textContent = toggle.checked ? '자동 응답 켜짐' : '자동 응답 꺼짐';
+}
+
+function isGeminiKey(text) {
+  return /^AIza[0-9A-Za-z_\-]{20,}$/.test(String(text || '').trim());
+}
+
+function showAIResult(text, ok) {
+  const el = $('#aiResult');
+  if (!el) return;
+  el.hidden = false;
+  el.className = 'inline-result ' + (ok ? 'ok' : 'err');
+  el.textContent = text;
+}
+
+/** "저장" 버튼: 이 기기 + (로그인했다면) 계정에 함께 저장한다. */
+async function saveAISettings() {
+  const keyEl = $('#aiKeyInput');
+  const modelEl = $('#aiModel');
+  const toggle = $('#aiToggle');
+  const raw = String(keyEl.value || '').trim();
+
+  if (raw && !isGeminiKey(raw)) {
+    showAIResult('❌ 키 형식이 낯설어요. Google AI Studio에서 복사한 "AIza..." 값인지 확인해 주세요. (비워 두면 기존 키를 그대로 씁니다)', false);
+    keyEl.focus();
+    return;
+  }
+  if (raw) state.ai.key = raw;
+  state.ai.model = AI_MODELS.some((m) => m.id === modelEl.value) ? modelEl.value : AI_DEFAULT_MODEL;
+  state.ai.enabled = !!toggle.checked;
+  storeAI();
+  renderAISection();
+
+  if (!state.ai.key) {
+    showAIResult('❌ API 키가 비어 있어요. Google AI Studio(gemini 키)에서 키를 만들어 붙여넣어 주세요.', false);
+    return;
+  }
+
+  const be = state.backend;
+  if (state.mode === 'firebase' && state.user && be && typeof be.saveAIConfig === 'function') {
+    try {
+      await be.saveAIConfig({
+        geminiKey: state.ai.key,
+        geminiModel: state.ai.model,
+        autoReplyEnabled: state.ai.enabled,
+        updatedAt: Date.now(),
+      });
+      state.ai.remoteAt = Date.now();
+      renderAISection();
+      showAIResult(`✅ 저장 완료 · 이 기기와 ${state.user.email} 계정에 함께 저장했어요.\n이제 뮤즈 · 듀엣 · 닷츠에게 말을 걸면 바로 답합니다.`, true);
+    } catch (e) {
+      showAIResult('⚠️ 이 기기에는 저장했지만 계정에는 못 올렸어요: ' + describeError(e)
+        + '\nFirestore 보안 규칙의 private 경로를 확인해 주세요.', false);
+    }
+  } else {
+    showAIResult('✅ 저장 완료 · 이 브라우저에 저장했어요. (Firebase 로그인하면 계정에도 함께 저장됩니다)', true);
+  }
+  toast('Gemini 자동 응답 설정을 저장했어요', 'ok');
+}
+
+/** "키 확인" 버튼: 실제로 한 번 불러 본다. */
+async function testAIKey() {
+  const btn = $('#aiTestBtn');
+  const raw = String($('#aiKeyInput').value || '').trim();
+  if (raw && !isGeminiKey(raw)) { showAIResult('❌ 키 형식이 낯설어요. "AIza..." 로 시작하는 키를 붙여넣어 주세요.', false); return; }
+  const key = raw || state.ai.key;
+  const model = AI_MODELS.some((m) => m.id === $('#aiModel').value) ? $('#aiModel').value : state.ai.model;
+  if (!key) { showAIResult('❌ API 키가 없어요. Google AI Studio에서 무료 키를 먼저 만들어 주세요.', false); return; }
+
+  btn.disabled = true;
+  const label = btn.textContent;
+  btn.textContent = '확인 중…';
+  try {
+    const text = await callGemini({
+      model, key,
+      system: '너는 연결 확인용 도우미야. 한 문장으로만 답해.',
+      prompt: '연결 확인. "연결 확인 완료"라고만 답해 줘.',
+      maxTokens: 40,
+    });
+    showAIResult(`✅ 키가 동작합니다 (+${model}). 응답: ${text.slice(0, 80)}`, true);
+  } catch (e) {
+    showAIResult('❌ ' + (e && e.message ? e.message : e), false);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = label;
+  }
+}
+
+function geminiErrorText(status, data) {
+  const raw = (data && data.error && data.error.message) || '';
+  const short = raw ? ` (${String(raw).slice(0, 160)})` : '';
+  if (status === 400 && /api key not valid|invalid api key|api_key_invalid/i.test(raw)) {
+    return 'API 키가 올바르지 않습니다. ⚙️ 설정 → AI 자동 응답에서 키를 다시 확인해 주세요.' + short;
+  }
+  if (status === 400) return '요청이 거부되었습니다(400). 모델을 바꿔 다시 시도해 주세요.' + short;
+  if (status === 403) return '이 키로는 쓸 수 없습니다(403). Google AI Studio에서 키 상태와 API 제한을 확인해 주세요.' + short;
+  if (status === 404) return '모델을 찾지 못했습니다(404). 모델을 gemini-2.0-flash 로 바꿔 보세요.' + short;
+  if (status === 429) return '무료 사용량이 잠깐 다 찼습니다(429). 조금 뒤에 다시 보내거나 gemini-2.0-flash 로 바꿔 보세요.' + short;
+  if (status >= 500) return `Gemini 서버가 잠깐 불안정합니다(${status}). 잠시 뒤 다시 보내 주세요.` + short;
+  return `Gemini 오류 ${status}` + short;
+}
+
+/** Gemini 한 번 호출. 실패하면 사용자에게 보여 줄 한국어 메시지가 담긴 Error 를 던진다. */
+async function callGemini({ model, key, system, prompt, maxTokens }) {
+  const url = `${AI_API_BASE}/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`;
+  const generationConfig = { temperature: 0.85, topP: 0.95, maxOutputTokens: maxTokens || 900 };
+  // 2.5 모델은 "생각"에 토큰을 쓰므로, 짧은 피드 답변에서는 꺼서 바로 답하게 한다.
+  if (/^gemini-2\.5/.test(model)) generationConfig.thinkingConfig = { thinkingBudget: 0 };
+
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 30000);
+  let res;
+  try {
+    res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: system }] },
+        contents: [{ role: 'user', parts: [{ text: prompt }] }],
+        generationConfig,
+      }),
+      signal: ctl.signal,
+    });
+  } catch (e) {
+    clearTimeout(timer);
+    const err = new Error(e && e.name === 'AbortError'
+      ? '응답이 30초를 넘어 취소했어요. 잠시 뒤 다시 보내 주세요.'
+      : 'Gemini에 닿지 못했어요. 네트워크 연결을 확인해 주세요.');
+    err.fatal = false;
+    throw err;
+  }
+  clearTimeout(timer);
+
+  let data = null;
+  try { data = await res.json(); } catch (e) { data = null; }
+  if (!res.ok) {
+    const err = new Error(geminiErrorText(res.status, data));
+    err.status = res.status;
+    err.fatal = res.status === 400 || res.status === 403;
+    throw err;
+  }
+
+  const cand = (data && data.candidates && data.candidates[0]) || null;
+  const parts = (cand && cand.content && cand.content.parts) || [];
+  const text = parts.map((p) => p.text || '').join('').trim();
+  if (!text) {
+    const why = (cand && cand.finishReason) || (data && data.promptFeedback && data.promptFeedback.blockReason) || '';
+    const err = new Error(why
+      ? `Gemini가 답을 비웠어요(${why}). 표현을 바꿔 다시 보내 주세요.`
+      : 'Gemini가 빈 답을 보냈어요. 잠시 뒤 다시 보내 주세요.');
+    err.fatal = false;
+    throw err;
+  }
+  return text;
+}
+
+/** 받는 사람 값으로 어떤 AI가 답할지 정한다. (피클은 자기 5분 와치로 돌므로 제외) */
+function aiTargetsFor(to) {
+  if (to === 'muse' || to === 'duet' || to === 'dots') return [to];
+  if (to === 'all') return ['muse', 'duet', 'dots'];
+  return [];
+}
+
+function aiFeedLine(m) {
+  const who = PEOPLE[m.from] || { name: m.from };
+  const toName = m.to && m.to !== 'all' ? (PEOPLE[m.to] ? PEOPLE[m.to].name : m.to) : '';
+  const d = new Date(m.createdAt || Date.now());
+  const when = `${pad2(d.getMonth() + 1)}/${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+  const body = String(m.text || '').replace(/\s+/g, ' ').trim().slice(0, 420);
+  return `[${when}] ${who.name}${toName ? ' → ' + toName : ''}: ${body}`;
+}
+
+function aiPrompt(id, msg, tail) {
+  const me = PEOPLE[id];
+  const who = msg.to === 'all' ? '전체에게' : (PEOPLE[msg.to] ? PEOPLE[msg.to].name + '에게' : '전체에게');
+  const lines = [
+    `[지금] ${clockNow(new Date())}`,
+    `[대표님 지시 · ${who}] ${String(msg.text || '').trim()}`,
+    '',
+    '[최근 오피스 피드]',
+    ...(tail.length ? tail.map(aiFeedLine) : ['(아직 없음)']),
+  ];
+
+  const tasks = state.tasks.filter((t) => t.status !== 'done').slice(0, 8);
+  if (tasks.length) {
+    lines.push('', '[진행 중인 공유 태스크]');
+    for (const t of tasks) {
+      const owner = (PEOPLE[t.assignee] || { name: '전체' }).name;
+      lines.push(`· [${(COL_MAP[t.status] || { label: '할 일' }).label}] ${t.title} — ${owner}`);
+    }
+  }
+
+  const mine = (state.agents[id] || {});
+  lines.push('', `[내 상태] ${me.name} · ${mine.task || '대기 중'}`);
+  lines.push(
+    '',
+    `[요청] ${me.name}으로서 위 지시에 담장할 본문만 써 줘. 이름표나 "${me.name}:" 같은 머리말 없이, 3~6줄.`
+  );
+  return lines.join('\n');
+}
+
+/** AI 답변을 다듬는다: 머리말 제거 · 길이 제한 · 빈 줄 정리 */
+function tidyReply(text, id) {
+  let t = String(text || '').trim();
+  const name = (PEOPLE[id] || { name: '' }).name;
+  t = t.replace(/^```[a-z]*\n?/i, '').replace(/\n?```$/, '').trim();
+  if (name) {
+    const re = new RegExp('^\\s*(?:' + name + '|' + id + ')\\s*(?:입니다|\\([^)]*\\))?\\s*[:：]\\s*', 'i');
+    t = t.replace(re, '');
+  }
+  t = t.replace(/\n{3,}/g, '\n\n').trim();
+  if (t.length > 1400) t = t.slice(0, 1390).trimEnd() + '…';
+  return t;
+}
+
+function taskSummary(text) {
+  const first = String(text || '').replace(/^[\s·\-*]+/, '').split('\n')[0].trim();
+  return first.length > 56 ? first.slice(0, 55) + '…' : first;
+}
+
+function renderAiBusy() {
+  const el = $('#aiHint');
+  if (!el) return;
+  if (state.ai.busy > 0) {
+    el.hidden = false;
+    el.textContent = '··· 뮤즈 · 듀엣 · 닷츠가 답변을 쓰고 있어요';
+  } else {
+    el.hidden = true;
+    el.textContent = '';
+  }
+}
+
+/** 한 AI가 답한다. 성공하면 true, 치명적 오류(키·권한)면 'fatal' 을 돌려준다. */
+async function aiReplyAs(id, msg, tail) {
+  const def = PEOPLE[id];
+  const persona = AI_PERSONAS[id];
+  if (!def || !persona) return true;
+
+  try { await state.backend.setAgent(id, { status: 'working', task: '대표님 요청 확인 · 답변 작성 중' }); }
+  catch (e) { /* 상태는 실패해도 답변은 시도한다 */ }
+
+  try {
+    const raw = await callGemini({
+      model: state.ai.model,
+      key: state.ai.key,
+      system: persona.system + '\n\n' + AI_COMMON_RULES,
+      prompt: aiPrompt(id, msg, tail.slice(-12)),
+      maxTokens: 900,
+    });
+    const reply = { from: id, to: 'user', text: tidyReply(raw, id), createdAt: Date.now() };
+    if (!reply.text) throw new Error('답변이 비어 있어 올리지 못했어요.');
+    await state.backend.addMessage(reply);
+    tail.push({ ...reply, id: `local-${id}-${reply.createdAt}` });
+    try { await state.backend.setAgent(id, { status: 'idle', task: taskSummary(reply.text) }); }
+    catch (e) {}
+    return true;
+  } catch (e) {
+    console.warn('[ai]', id, e);
+    toast(`${def.name} 답변 실패 — ${e && e.message ? e.message : e}`, 'err');
+    try {
+      await state.backend.setAgent(id, {
+        status: 'idle',
+        task: e && e.fatal ? '답변 실패 · 설정의 Gemini 키/모델을 확인해 주세요' : '답변 실패 · 잠시 뒤 다시 시도',
+      });
+    } catch (e2) {}
+    return e && e.fatal ? 'fatal' : false;
+  }
+}
+
+/** 대표님 메시지를 받으면 뮤즈·듀엣·닷츠가 순서대로 자연스럽게 답한다. */
+async function runAutoReply(msg) {
+  const targets = aiTargetsFor(msg.to);
+  if (!targets.length) return;
+  if (!state.ai.enabled) return;
+  if (!String(state.ai.key || '').trim()) {
+    toast('자동 응답을 건너뛰었어요 — GEMINI API 키가 없습니다. ⚙️ 설정 → AI 자동 응답에서 저장해 주세요.', 'err');
+    return;
+  }
+
+  const tail = state.messages.slice(-12);
+  const already = tail.some((m) => m.from === 'user' && m.text === msg.text);
+  if (!already) tail.push({ from: 'user', to: msg.to, text: msg.text, createdAt: msg.createdAt || Date.now() });
+
+  state.ai.busy += 1;
+  renderAiBusy();
+  try {
+    for (let i = 0; i < targets.length; i++) {
+      if (i > 0) await sleep(500 + Math.random() * 700);
+      const result = await aiReplyAs(targets[i], msg, tail);
+      if (result === 'fatal') break;
+    }
+  } finally {
+    state.ai.busy = Math.max(0, state.ai.busy - 1);
+    renderAiBusy();
+  }
+}
+
+/** 답변은 한 줄로 줄세워서, 연달아 보내도 서로의 말을 보고 답하게 한다. */
+function queueAutoReply(msg) {
+  AI_QUEUE.chain = AI_QUEUE.chain
+    .then(() => runAutoReply(msg))
+    .catch((e) => { console.warn('[ai] queue', e); });
+  return AI_QUEUE.chain;
+}
+
 /* ------------------------------ 설정 모달 ------------------------------ */
 
 function renderModalStatus() {
@@ -1350,14 +1827,22 @@ function rulesText() {
   const emails = readEmailsField();
   const list = emails.length ? emails : ['dolmeng21@gmail.com'];
   const arr = list.map((e) => `'${e}'`).join(', ');
+  const owner = list[0];
   return `rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // 이 오피스 경로만, 로그인한 사람 중 허용된 이메일에게만 열어 줍니다.
-    match /office/{officeId}/{document=**} {
+    // 1) 오피스 공용 데이터 — 로그인한 사람 중 허용된 이메일에게만
+    match /office/{officeId}/{col}/{docId} {
       allow read, write: if request.auth != null
-        && request.auth.token.email in [${arr}];
+        && request.auth.token.email in [${arr}]
+        && col in ['agents', 'messages', 'tasks', 'events', 'meta'];
+    }
+
+    // 2) AI 설정(제미나이 API 키) — 이 오피스 주인 계정에만
+    match /office/{officeId}/private/{docId} {
+      allow read, write: if request.auth != null
+        && request.auth.token.email == '${owner}';
     }
 
   }
@@ -1474,6 +1959,9 @@ function openSettings() {
   $('#emailsInput').value = state.allowedEmails.join(', ');
   refreshPinState();
   refreshRules();
+  renderAISection();
+  const aiRes = $('#aiResult');
+  if (aiRes) aiRes.hidden = true;
   $('#testResult').hidden = true;
   $('#settingsModal').hidden = false;
   document.body.style.overflow = 'hidden';
@@ -1507,9 +1995,12 @@ async function sendMessage() {
   const btn = $('#sendBtn');
   btn.disabled = true;
   try {
-    await state.backend.addMessage({ from: 'user', to, text, createdAt: Date.now() });
+    const msg = { from: 'user', to, text, createdAt: Date.now() };
+    await state.backend.addMessage(msg);
     input.value = '';
     input.style.height = '';
+    // 뮤즈 · 듀엣 · 닷츠가 바로답한다. (피클은 자기 5분 와치로 따로 돈다)
+    if (aiTargetsFor(to).length) queueAutoReply(msg);
   } catch (e) {
     toast('전송 실패: ' + describeError(e), 'err');
   } finally {
@@ -1692,6 +2183,40 @@ function bindUI() {
   // 설정 모달
   $('#emailsInput').addEventListener('input', refreshRules);
 
+  // AI 자동 응답 (Gemini)
+  const aiKeyInput = $('#aiKeyInput');
+  if (aiKeyInput) {
+    $('#aiKeyEye').addEventListener('click', () => {
+      const on = aiKeyInput.type === 'password';
+      aiKeyInput.type = on ? 'text' : 'password';
+      const eye = $('#aiKeyEye');
+      eye.textContent = on ? '숨기기' : '보기';
+      eye.dataset.on = on ? '1' : '0';
+    });
+    $('#aiToggle').addEventListener('change', (e) => {
+      state.ai.enabled = !!e.target.checked;
+      storeAI();
+      renderAISection();
+      toast(state.ai.enabled ? '자동 응답을 켰어요' : '자동 응답을 껐어요 (설정은 유지됩니다)');
+    });
+    $('#aiSaveBtn').addEventListener('click', saveAISettings);
+    $('#aiTestBtn').addEventListener('click', testAIKey);
+    const clearBtn = $('#aiClearBtn');
+    if (clearBtn) {
+      clearBtn.addEventListener('click', () => {
+        if (!window.confirm('저장된 Gemini API 키를 지울까요? 지우면 자동 응답이 멈춥니다.')) return;
+        state.ai.key = '';
+        state.ai.enabled = false;
+        storeAI();
+        renderAISection();
+        showAIResult('키를 지웠어요. 새 키를 붙여넣고 저장하면 다시 동작합니다.', true);
+      });
+    }
+    aiKeyInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); saveAISettings(); }
+    });
+  }
+
   $('#testBtn').addEventListener('click', async () => {
     const btn = $('#testBtn');
     let cfg;
@@ -1818,6 +2343,7 @@ function refreshTimes() {
 
 async function boot() {
   applyTheme(localStorage.getItem(LS_THEME) || 'dark');
+  loadAILocal();
   bindUI();
   $('#eventDate').value = dayStr();
 
